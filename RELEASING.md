@@ -23,7 +23,7 @@ git tag v1.1.0
 git push origin v1.1.0
 ```
 
-4. The GitHub Actions release workflow builds the APK and attaches it to the GitHub release. Upload that APK to the URL used in `update.json`, or change `apkUrl` to the GitHub release asset URL.
+4. The GitHub Actions release workflow builds the signed APK and attaches it to the GitHub release. The workflow uses the same keystore secrets for every tag. Change `apkUrl` to the GitHub release asset URL if needed.
 
 ## Website setup
 
@@ -37,4 +37,19 @@ The server must return the file as `application/json` over HTTPS and must allow 
 
 ## Important
 
-For production updates, sign every APK with the same Android signing key. A differently signed APK cannot update an installed app. Keep the signing key outside GitHub and configure it through GitHub Actions secrets.
+## One-time signing setup
+
+If you do not already have a production keystore, create one once and preserve it securely:
+
+```powershell
+keytool -genkeypair -v -keystore astra-upload.jks -alias astra -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Add these GitHub repository secrets. Never commit the keystore or these values:
+
+- `ASTRA_KEYSTORE_BASE64`: base64 contents of `astra-upload.jks`
+- `ASTRA_KEYSTORE_PASSWORD`
+- `ASTRA_KEY_ALIAS`
+- `ASTRA_KEY_PASSWORD`
+
+For local release builds, put the equivalent `astra.*` values in `local.properties`, which is ignored by Git. The exact same keystore must be used for every future release; losing it means existing installations cannot be upgraded in place.

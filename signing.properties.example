@@ -1,0 +1,5 @@
+# Do not commit real values. Put these in local.properties or GitHub Actions secrets.
+astra.keystore.path=C:/secure/path/astra-upload.jks
+astra.keystore.password=replace-me
+astra.key.alias=astra
+astra.key.password=replace-me

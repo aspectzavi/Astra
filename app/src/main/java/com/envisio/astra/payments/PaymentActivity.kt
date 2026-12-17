@@ -20,6 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Icon
@@ -43,6 +44,8 @@ import kotlinx.coroutines.withContext
 import com.envisio.astra.presentation.theme.TextPrimary
 import com.envisio.astra.presentation.theme.TextSecondary
 import com.envisio.astra.presentation.theme.AccentPurple
+import com.envisio.astra.presentation.theme.MatteBlack
+import com.envisio.astra.presentation.theme.MatteSurface
 import com.envisio.astra.presentation.navigation.AstraDrawerContent
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +60,8 @@ class PaymentActivity : ComponentActivity() {
     private val fieldColors @Composable get() = OutlinedTextFieldDefaults.colors(
         focusedTextColor = TextPrimary,
         unfocusedTextColor = TextPrimary,
+        focusedContainerColor = MatteSurface,
+        unfocusedContainerColor = MatteSurface,
         focusedLabelColor = TextPrimary,
         unfocusedLabelColor = TextSecondary,
         focusedBorderColor = AccentPurple,
@@ -77,20 +82,21 @@ class PaymentActivity : ComponentActivity() {
                     drawerState = drawer,
                     drawerContent = { AstraDrawerContent({ scope.launch { drawer.close() } }, { finish() }, { startActivity(android.content.Intent(this, com.envisio.astra.SettingsActivity::class.java)) }, { }, { startActivity(android.content.Intent(this, com.envisio.astra.ProfileActivity::class.java).putExtra(com.envisio.astra.ProfileActivity.EXTRA_EMAIL, email)) }, { startActivity(android.content.Intent(this, com.envisio.astra.AboutActivity::class.java)) }, { finish() }) }
                 ) {
-                  Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp),
-                    verticalArrangement = Arrangement.Top
-                ) {
+                  Surface(modifier = Modifier.fillMaxSize(), color = MatteBlack) {
+                    Column(
+                      modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp),
+                      verticalArrangement = Arrangement.Top
+                    ) {
                     IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "Open menu", tint = TextPrimary) }
                     Spacer(Modifier.height(16.dp))
-                    Text("Pay for Astra access", color = TextPrimary)
+                    Text("Pay for Astra access", color = TextPrimary, style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(8.dp))
                     Text("Enter a KES amount and the M-Pesa prompt will be sent to your phone.", color = TextSecondary)
                     Spacer(Modifier.height(16.dp))
                     OutlinedTextField(
                         value = firstName,
                         onValueChange = { firstName = it },
-                        label = { Text("First name") },
+                        label = { Text("First name", color = TextSecondary) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = fieldColors,
                         textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary)
@@ -99,7 +105,7 @@ class PaymentActivity : ComponentActivity() {
                     OutlinedTextField(
                         value = lastName,
                         onValueChange = { lastName = it },
-                        label = { Text("Last name") },
+                        label = { Text("Last name", color = TextSecondary) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = fieldColors,
                         textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary)
@@ -108,7 +114,7 @@ class PaymentActivity : ComponentActivity() {
                     OutlinedTextField(
                         value = amount,
                         onValueChange = { amount = it },
-                        label = { Text("Amount (KES)") },
+                        label = { Text("Amount (KES)", color = TextSecondary) },
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = fieldColors,
@@ -118,7 +124,7 @@ class PaymentActivity : ComponentActivity() {
                     OutlinedTextField(
                         value = phone,
                         onValueChange = { phone = it },
-                        label = { Text("M-Pesa phone (07... or 2547...)") },
+                        label = { Text("M-Pesa phone (07... or 2547...)", color = TextSecondary) },
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         colors = fieldColors,
@@ -157,9 +163,10 @@ class PaymentActivity : ComponentActivity() {
                     }
                     if (message.isNotBlank()) {
                         Spacer(Modifier.height(12.dp))
-                        Text(message, color = TextPrimary)
+                        Text(message, color = TextSecondary)
                     }
-                }
+                    }
+                  }
                 }
             }
         }

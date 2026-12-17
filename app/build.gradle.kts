@@ -15,6 +15,19 @@ val versionProperties = Properties().apply {
 }
 val appVersionCode = versionProperties.getProperty("versionCode", "1").toInt()
 val appVersionName = versionProperties.getProperty("versionName", "1.0.0")
+val keystorePath = providers.environmentVariable("ASTRA_KEYSTORE_PATH")
+    .orElse(localProperties.getProperty("astra.keystore.path", ""))
+    .get()
+val keystorePassword = providers.environmentVariable("ASTRA_KEYSTORE_PASSWORD")
+    .orElse(localProperties.getProperty("astra.keystore.password", ""))
+    .get()
+val keyAlias = providers.environmentVariable("ASTRA_KEY_ALIAS")
+    .orElse(localProperties.getProperty("astra.key.alias", ""))
+    .get()
+val keyPassword = providers.environmentVariable("ASTRA_KEY_PASSWORD")
+    .orElse(localProperties.getProperty("astra.key.password", ""))
+    .get()
+val hasReleaseSigning = listOf(keystorePath, keystorePassword, keyAlias, keyPassword).all { it.isNotBlank() }
 val supabaseUrl = providers.gradleProperty("supabase.url")
     .orElse(localProperties.getProperty("supabase.url", ""))
     .get()
@@ -39,6 +52,17 @@ android {
         buildConfigField("String", "SUPABASE_KEY", "\"${supabaseKey.replace("\"", "\\\"")}\"")
     }
 
+    signingConfigs {
+        create("astraRelease") {
+            if (hasReleaseSigning) {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                this.keyAlias = keyAlias
+                this.keyPassword = keyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
@@ -51,6 +75,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("astraRelease")
+            }
         }
     }
     compileOptions {

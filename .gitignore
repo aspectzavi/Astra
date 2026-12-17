@@ -13,6 +13,10 @@
 node_modules/
 .kotlin/
 supabase/.temp/
+*.jks
+*.keystore
+*.p12
+astra-upload.jks
 /captures
 .externalNativeBuild
 .cxx
