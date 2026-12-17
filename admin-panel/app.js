@@ -1,0 +1,76 @@
+// Set these public values before hosting the panel. Never put a service-role key here.
+const SUPABASE_URL = "https://xsjdoveqifhnwgzjbumo.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gNdz8zwpxmkoDG1cT5kEcw_X7xt3Cc6";
+const ADMIN_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/admin-dashboard`;
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+const $ = (id) => document.getElementById(id);
+let users = [];
+
+function showDashboard(show) {
+  $("login-view").hidden = show;
+  $("dashboard-view").hidden = !show;
+}
+
+async function callAdmin(path = "", options = {}) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) throw new Error("Your admin session has expired.");
+  const response = await fetch(`${ADMIN_FUNCTION_URL}${path}`, {
+    ...options,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || "Admin request failed.");
+  return body;
+}
+
+function formatDate(value) { return value ? new Date(value).toLocaleString() : "—"; }
+function verified(user) { return user.email_verified_at ? '<span class="pill good">Verified</span>' : '<span class="pill warn">Unverified</span>'; }
+
+function renderUsers() {
+  const filter = $("user-filter").value.toLowerCase();
+  $("users-body").innerHTML = users.filter((user) => (user.email || "").toLowerCase().includes(filter)).map((user) => `
+    <tr>
+      <td><strong>${user.email || "No email"}</strong><br><small class="muted">${user.id}</small></td>
+      <td>${verified(user)}</td>
+      <td>${user.subscription?.plan || "free"}</td>
+      <td>${user.credits ?? 0}</td>
+      <td><span class="pill ${user.status === "active" ? "good" : "warn"}">${user.status}</span></td>
+      <td class="row-actions"><button data-action="${user.status === "active" ? "suspend" : "activate"}" data-user="${user.id}">${user.status === "active" ? "Suspend" : "Activate"}</button><button data-action="grant_credits" data-user="${user.id}">Add credits</button></td>
+    </tr>`).join("") || '<tr><td colspan="6" class="muted">No users found.</td></tr>';
+}
+
+async function loadDashboard() {
+  $("dashboard-error").textContent = "";
+  try {
+    const data = await callAdmin();
+    users = data.users || [];
+    $("total-users").textContent = data.stats.totalUsers;
+    $("verified-users").textContent = data.stats.verifiedUsers;
+    $("active-subscriptions").textContent = data.stats.activeSubscriptions;
+    $("usage-events").textContent = data.stats.usageEvents;
+    renderUsers();
+    $("usage-body").innerHTML = (data.recentUsage || []).map((event) => `<tr><td>${event.profiles?.email || event.user_id}</td><td>${event.event_type}</td><td>${event.credits_used}</td><td>${formatDate(event.created_at)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No usage recorded yet.</td></tr>';
+  } catch (error) { $("dashboard-error").textContent = error.message; }
+}
+
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); $("login-error").textContent = "";
+  const { error } = await supabase.auth.signInWithPassword({ email: $("email").value, password: $("password").value });
+  if (error) { $("login-error").textContent = "Invalid admin credentials."; return; }
+  const { data: { user } } = await supabase.auth.getUser();
+  $("admin-email").textContent = user?.email || ""; showDashboard(true); loadDashboard();
+});
+
+$("refresh").addEventListener("click", loadDashboard);
+$("user-filter").addEventListener("input", renderUsers);
+$("logout").addEventListener("click", async () => { await supabase.auth.signOut(); showDashboard(false); });
+$("users-body").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-action]"); if (!button) return;
+  let amount;
+  if (button.dataset.action === "grant_credits") { amount = Number(window.prompt("Credits to add:")); if (!Number.isInteger(amount) || amount <= 0) return; }
+  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userId: button.dataset.user, action: button.dataset.action, amount }) }); await loadDashboard(); }
+  catch (error) { $("dashboard-error").textContent = error.message; }
+});
+
+supabase.auth.getSession().then(({ data: { session } }) => { if (session) { showDashboard(true); loadDashboard(); } });

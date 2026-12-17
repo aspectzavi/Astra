@@ -1,0 +1,132 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+const adminClient = () => createClient(
+  Deno.env.get("SUPABASE_URL")!,
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  { auth: { autoRefreshToken: false, persistSession: false } },
+);
+
+async function requireAdmin(request: Request) {
+  const token = request.headers.get("Authorization")?.replace("Bearer ", "");
+  if (!token) throw new Error("Unauthorized");
+
+  const client = adminClient();
+  const { data: userData, error: userError } = await client.auth.getUser(token);
+  if (userError || !userData.user) throw new Error("Unauthorized");
+
+  const { data: profile, error: profileError } = await client
+    .from("profiles")
+    .select("role,status")
+    .eq("id", userData.user.id)
+    .single();
+  if (profileError || profile?.role !== "admin" || profile.status !== "active") {
+    throw new Error("Forbidden");
+  }
+  return { client, adminId: userData.user.id };
+}
+
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  try {
+    const { client, adminId } = await requireAdmin(request);
+
+    if (request.method === "GET") {
+      const [{ count: totalUsers }, { count: verifiedUsers }, { count: activeSubscriptions }, { count: events }] = await Promise.all([
+        client.from("profiles").select("id", { count: "exact", head: true }),
+        client.from("profiles").select("id", { count: "exact", head: true }).not("email_verified_at", "is", null),
+        client.from("subscriptions").select("id", { count: "exact", head: true }).eq("status", "active"),
+        client.from("usage_events").select("id", { count: "exact", head: true }),
+      ]);
+
+      const { data: profiles, error: usersError } = await client
+        .from("profiles")
+        .select("id,email,email_verified_at,role,status,created_at")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (usersError) throw usersError;
+
+      const userIds = (profiles ?? []).map((profile) => profile.id);
+      const [{ data: subscriptions }, { data: balances }] = await Promise.all([
+        client.from("subscriptions").select("user_id,plan,status,current_period_end").in("user_id", userIds),
+        client.from("user_credit_balances").select("user_id,credits").in("user_id", userIds),
+      ]);
+      const users = (profiles ?? []).map((profile) => ({
+        ...profile,
+        subscription: (subscriptions ?? []).find((item) => item.user_id === profile.id) ?? null,
+        credits: (balances ?? []).find((item) => item.user_id === profile.id)?.credits ?? 0,
+      }));
+
+      const { data: recentUsage, error: usageError } = await client
+        .from("usage_events")
+        .select("id,user_id,event_type,credits_used,created_at,profiles(email)")
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (usageError) throw usageError;
+
+      return json({
+        stats: {
+          totalUsers: totalUsers ?? 0,
+          verifiedUsers: verifiedUsers ?? 0,
+          activeSubscriptions: activeSubscriptions ?? 0,
+          usageEvents: events ?? 0,
+        },
+        users: users ?? [],
+        recentUsage: recentUsage ?? [],
+      });
+    }
+
+    if (request.method === "POST") {
+      const body = await request.json();
+      const userId = String(body.userId ?? "");
+      const action = String(body.action ?? "");
+      if (!userId || !["suspend", "activate", "grant_credits"].includes(action)) {
+        return json({ error: "Invalid admin action" }, 400);
+      }
+
+      if (action === "grant_credits") {
+        const amount = Number(body.amount);
+        if (!Number.isInteger(amount) || amount <= 0 || amount > 100000) {
+          return json({ error: "Invalid credit amount" }, 400);
+        }
+        const { error } = await client.from("credit_ledger").insert({
+          user_id: userId,
+          amount,
+          reason: "admin_grant",
+          reference_id: adminId,
+        });
+        if (error) throw error;
+      } else {
+        const status = action === "suspend" ? "suspended" : "active";
+        const { error } = await client.from("profiles").update({ status, updated_at: new Date().toISOString() }).eq("id", userId);
+        if (error) throw error;
+      }
+
+      await client.from("admin_audit_log").insert({
+        admin_user_id: adminId,
+        target_user_id: userId,
+        action,
+        details: body,
+      });
+      return json({ ok: true });
+    }
+
+    return json({ error: "Method not allowed" }, 405);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Request failed";
+    const status = message === "Unauthorized" ? 401 : message === "Forbidden" ? 403 : 500;
+    return json({ error: status === 500 ? "Admin request failed" : message }, status);
+  }
+});

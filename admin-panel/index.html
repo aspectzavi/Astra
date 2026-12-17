@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Astra Admin</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section id="login-view" class="card auth-card">
+        <div class="brand-mark">A</div>
+        <p class="eyebrow">ASTRA ADMIN</p>
+        <h1>Control center</h1>
+        <p class="muted">Sign in with an active Astra admin account.</p>
+        <form id="login-form">
+          <label>Email<input id="email" type="email" autocomplete="username" required /></label>
+          <label>Password<input id="password" type="password" autocomplete="current-password" required /></label>
+          <button type="submit">Sign in</button>
+        </form>
+        <p id="login-error" class="error"></p>
+      </section>
+
+      <section id="dashboard-view" hidden>
+        <header class="topbar">
+          <div><p class="eyebrow">ASTRA ADMIN</p><h1>Operations dashboard</h1></div>
+          <div class="actions"><span id="admin-email" class="muted"></span><button id="refresh" class="secondary">Refresh</button><button id="logout" class="secondary">Sign out</button></div>
+        </header>
+        <p id="dashboard-error" class="error"></p>
+        <div class="stats">
+          <article class="card stat"><span>Total users</span><strong id="total-users">—</strong></article>
+          <article class="card stat"><span>Verified users</span><strong id="verified-users">—</strong></article>
+          <article class="card stat"><span>Active subscriptions</span><strong id="active-subscriptions">—</strong></article>
+          <article class="card stat"><span>Usage events</span><strong id="usage-events">—</strong></article>
+        </div>
+
+        <section class="card section">
+          <div class="section-heading"><div><p class="eyebrow">CUSTOMER ACCESS</p><h2>Users</h2></div><input id="user-filter" class="filter" placeholder="Filter users" /></div>
+          <div class="table-wrap"><table><thead><tr><th>User</th><th>Verification</th><th>Plan</th><th>Credits</th><th>Status</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div>
+        </section>
+
+        <section class="card section">
+          <div class="section-heading"><div><p class="eyebrow">ACTIVITY</p><h2>Recent usage</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>User</th><th>Event</th><th>Credits</th><th>Time</th></tr></thead><tbody id="usage-body"></tbody></table></div>
+        </section>
+      </section>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,186 @@
+package com.envisio.astra.auth
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import io.github.jan.supabase.auth.status.SessionStatus
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+class AuthViewModel(
+    private val repository: AuthRepository
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(
+        AuthUiState(
+            errorMessage = if (SupabaseClientProvider.isConfigured) null
+            else "Authentication is temporarily unavailable. Please try again later."
+        )
+    )
+    val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    init {
+        if (SupabaseClientProvider.isConfigured) {
+            viewModelScope.launch {
+                repository.sessionStatus.collect { status ->
+                    when (status) {
+                        is SessionStatus.Authenticated -> {
+                            val email = repository.currentUserEmail().orEmpty()
+                            val verified = repository.isEmailVerified()
+                            if (!verified) {
+                                repository.signOut()
+                                _uiState.value = _uiState.value.copy(
+                                    isLoading = false,
+                                    isAuthenticated = false,
+                                    pendingVerificationEmail = email,
+                                    infoMessage = "Please verify your email address before using Astra."
+                                )
+                                return@collect
+                            }
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                isAuthenticated = true,
+                                isEmailVerified = verified,
+                                email = email,
+                                errorMessage = null
+                            )
+                        }
+                        is SessionStatus.NotAuthenticated -> {
+                            _uiState.value = _uiState.value.copy(
+                                isLoading = false,
+                                isAuthenticated = false,
+                                isEmailVerified = false
+                            )
+                        }
+                        SessionStatus.Initializing -> {
+                            _uiState.updateLoading(true)
+                        }
+                        else -> _uiState.updateLoading(false)
+                    }
+                }
+            }
+        }
+    }
+
+    fun signIn(email: String, password: String) = execute(email) {
+        repository.signIn(email.trim(), password)
+        if (!repository.isEmailVerified()) {
+            repository.signOut()
+            throw IllegalStateException("Please verify your email address before signing in.")
+        }
+    }
+
+    fun signUp(email: String, password: String) = execute(email) {
+        repository.signUp(email.trim(), password)
+        _uiState.value = _uiState.value.copy(
+            pendingVerificationEmail = email.trim(),
+            infoMessage = "Account created. Check your email and tap the verification link before signing in."
+        )
+    }
+
+    fun resendVerification() = execute(_uiState.value.pendingVerificationEmail.orEmpty()) {
+        val email = _uiState.value.pendingVerificationEmail.orEmpty()
+        if (email.isBlank()) throw IllegalStateException("Enter your email address first.")
+        repository.resendVerification(email)
+        _uiState.value = _uiState.value.copy(infoMessage = "Verification email sent again.")
+    }
+
+    fun startPasswordRecovery() {
+        _uiState.value = _uiState.value.copy(
+            isPasswordRecovery = true,
+            isPasswordUpdate = false,
+            errorMessage = null,
+            infoMessage = null
+        )
+    }
+
+    fun startPasswordUpdate() {
+        _uiState.value = _uiState.value.copy(
+            isPasswordRecovery = false,
+            isPasswordUpdate = true,
+            errorMessage = null,
+            infoMessage = null
+        )
+    }
+
+    fun cancelPasswordRecovery() {
+        _uiState.value = _uiState.value.copy(
+            isPasswordRecovery = false,
+            isPasswordUpdate = false,
+            errorMessage = null,
+            infoMessage = null
+        )
+    }
+
+    fun sendPasswordReset(email: String) = execute(email) {
+        val normalizedEmail = email.trim()
+        if (normalizedEmail.isBlank()) throw IllegalArgumentException("Enter your email address.")
+        repository.sendPasswordReset(normalizedEmail)
+        _uiState.value = _uiState.value.copy(
+            infoMessage = "If an account matches that email, a password reset link has been sent."
+        )
+    }
+
+    fun updatePassword(password: String) = execute(_uiState.value.email) {
+        if (password.length < 8) throw IllegalArgumentException("Choose a password with at least 8 characters.")
+        repository.updatePassword(password)
+        _uiState.value = _uiState.value.copy(
+            isPasswordUpdate = false,
+            infoMessage = "Password updated. You are now signed in."
+        )
+    }
+
+    fun signOut() = execute(_uiState.value.email) { repository.signOut() }
+
+    fun clearMessages() {
+        _uiState.value = _uiState.value.copy(errorMessage = null, infoMessage = null)
+    }
+
+    private fun execute(email: String, action: suspend () -> Unit) {
+        if (!SupabaseClientProvider.isConfigured) {
+            _uiState.value = _uiState.value.copy(
+                isLoading = false,
+                errorMessage = "Authentication is temporarily unavailable. Please try again later."
+            )
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null, infoMessage = null)
+            try {
+                action()
+                _uiState.value = _uiState.value.copy(isLoading = false)
+            } catch (error: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    errorMessage = safeAuthMessage(error)
+                )
+            }
+        }
+    }
+
+    private fun safeAuthMessage(error: Exception): String {
+        val message = error.message.orEmpty().lowercase()
+        return when {
+            message.contains("password") && (message.contains("8") || message.contains("weak")) ->
+                "Choose a stronger password with at least 8 characters."
+            message.contains("invalid") || message.contains("credentials") || message.contains("password") ->
+                "Invalid email or password."
+            message.contains("already") && message.contains("email") ->
+                "Unable to create the account with those details."
+            message.contains("rate") || message.contains("too many") ->
+                "Please wait a moment and try again."
+            else -> "Authentication failed. Please check your details and try again."
+        }
+    }
+
+    private fun MutableStateFlow<AuthUiState>.updateLoading(value: Boolean) {
+        this.value = this.value.copy(isLoading = value)
+    }
+
+    class Factory(private val repository: AuthRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            AuthViewModel(repository) as T
+    }
+}

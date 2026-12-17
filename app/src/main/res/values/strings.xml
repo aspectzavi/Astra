@@ -1,0 +1,4 @@
+<resources>
+    <string name="accessibility_service_description">Collects additional quiz pages when Automatic mode is enabled.</string>
+    <string name="app_name">Astra</string>
+</resources>
