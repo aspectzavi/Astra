@@ -1,0 +1,44 @@
+name: Build Astra release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Read version
+        id: version
+        shell: bash
+        run: |
+          VERSION_NAME=$(grep '^versionName=' version.properties | cut -d= -f2)
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "astra-${{ steps.version.outputs.name }}.apk"
+          gh release create "${GITHUB_REF_NAME}" "astra-${{ steps.version.outputs.name }}.apk" \
+            --title "Astra ${{ steps.version.outputs.name }}" \
+            --generate-notes

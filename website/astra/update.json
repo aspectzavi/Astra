@@ -1,0 +1,18 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "apkUrl": "https://github.com/aspectzavi/Astra/releases/download/v1.0.0/astra-1.0.0.apk",
+  "notes": "Initial Astra release.",
+  "mandatory": false,
+  "minSupportedVersionCode": 1,
+  "releasePageUrl": "https://github.com/aspectzavi/Astra/releases",
+  "releases": [
+    {
+      "versionCode": 1,
+      "versionName": "1.0.0",
+      "apkUrl": "https://github.com/aspectzavi/Astra/releases/download/v1.0.0/astra-1.0.0.apk",
+      "notes": "Initial Astra release.",
+      "publishedAt": "2026-12-17"
+    }
+  ]
+}

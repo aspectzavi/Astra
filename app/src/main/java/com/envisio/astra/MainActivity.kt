@@ -27,9 +27,14 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.envisio.astra.core.update.AstraRelease
 import com.envisio.astra.core.update.AstraUpdateManifest
 
 class MainActivity : ComponentActivity() {
+
+    private val updatePrefs by lazy {
+        getSharedPreferences("astra_updates", Context.MODE_PRIVATE)
+    }
 
     private lateinit var viewModel: HomeViewModel
     private lateinit var authViewModel: AuthViewModel
@@ -76,13 +81,8 @@ class MainActivity : ComponentActivity() {
             SupabaseClientProvider.client.handleDeeplinks(intent)
         }
 
+        checkForUpdates(force = true)
         val container = (application as AssistantApplication).container
-        lifecycleScope.launch {
-            val update = withContext(Dispatchers.IO) { container.updateChecker.check() }
-            if (update != null && update.versionCode > BuildConfig.VERSION_CODE && !isFinishing) {
-                showUpdateDialog(update)
-            }
-        }
         val factory = HomeViewModel.Factory(
             container.appConfig,
             container.mediaProjectionController,
@@ -165,6 +165,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshPermissions(this)
+        checkForUpdates(force = false)
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -221,21 +222,52 @@ class MainActivity : ComponentActivity() {
         cameraLauncher.launch(uri)
     }
 
-    private fun showUpdateDialog(update: AstraUpdateManifest) {
+    private fun checkForUpdates(force: Boolean) {
+        if (isFinishing) return
+        val now = System.currentTimeMillis()
+        val lastCheck = updatePrefs.getLong(KEY_LAST_CHECK, 0L)
+        if (!force && now - lastCheck < UPDATE_CHECK_INTERVAL_MS) return
+        updatePrefs.edit().putLong(KEY_LAST_CHECK, now).apply()
+
+        val container = (application as AssistantApplication).container
+        lifecycleScope.launch {
+            val update = withContext(Dispatchers.IO) { container.updateChecker.check() } ?: return@launch
+            if (!container.updateChecker.requiresUpdate(update, BuildConfig.VERSION_CODE) || isFinishing) return@launch
+
+            val release = update.latestRelease()
+            val lastPrompted = updatePrefs.getInt(KEY_LAST_PROMPTED_VERSION, 0)
+            val mandatory = update.mandatory ||
+                (update.minSupportedVersionCode > 0 && BuildConfig.VERSION_CODE < update.minSupportedVersionCode)
+            if (mandatory || release.versionCode > lastPrompted) {
+                updatePrefs.edit().putInt(KEY_LAST_PROMPTED_VERSION, release.versionCode).apply()
+                showUpdateDialog(release, update.releasePageUrl, mandatory)
+            }
+        }
+    }
+
+    private fun showUpdateDialog(release: AstraRelease, releasePageUrl: String, mandatory: Boolean) {
         AlertDialog.Builder(this)
             .setTitle("Astra update available")
-            .setMessage("Version ${update.versionName} is ready.\n\n${update.notes}")
-            .setCancelable(!update.mandatory)
+            .setMessage("Version ${release.versionName} is ready.\n\n${release.notes}")
+            .setCancelable(!mandatory)
             .setPositiveButton("Update") { _, _ ->
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.apkUrl)))
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.apkUrl)))
             }
             .apply {
-                if (!update.mandatory) setNegativeButton("Later", null)
+                if (!mandatory) setNegativeButton("Later", null)
+                if (releasePageUrl.isNotBlank()) {
+                    setNeutralButton("Release notes") { _, _ ->
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(releasePageUrl)))
+                    }
+                }
             }
             .show()
     }
 
     companion object {
         const val ACTION_REQUEST_PROJECTION = "com.envisio.astra.action.REQUEST_PROJECTION"
+        private const val KEY_LAST_CHECK = "last_check_at"
+        private const val KEY_LAST_PROMPTED_VERSION = "last_prompted_version"
+        private const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
     }
 }

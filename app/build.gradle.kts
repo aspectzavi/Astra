@@ -10,6 +10,11 @@ val localProperties = Properties().apply {
     val localFile = rootProject.file("local.properties")
     if (localFile.exists()) localFile.inputStream().use { load(it) }
 }
+val versionProperties = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val appVersionCode = versionProperties.getProperty("versionCode", "1").toInt()
+val appVersionName = versionProperties.getProperty("versionName", "1.0.0")
 val supabaseUrl = providers.gradleProperty("supabase.url")
     .orElse(localProperties.getProperty("supabase.url", ""))
     .get()
@@ -25,8 +30,8 @@ android {
         applicationId = "com.envisio.astra"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
