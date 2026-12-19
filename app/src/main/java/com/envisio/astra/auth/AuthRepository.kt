@@ -3,6 +3,8 @@ package com.envisio.astra.auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.providers.builtin.Email
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class AuthRepository {
     private val client by lazy { SupabaseClientProvider.client }
@@ -16,10 +18,16 @@ class AuthRepository {
         }
     }
 
-    suspend fun signUp(email: String, password: String) {
+    suspend fun signUp(email: String, password: String, firstName: String, lastName: String, phone: String) {
         client.auth.signUpWith(Email, redirectUrl = AUTH_REDIRECT_URL) {
             this.email = email
             this.password = password
+            data = buildJsonObject {
+                put("first_name", firstName)
+                put("last_name", lastName)
+                put("phone", phone)
+                put("full_name", "$firstName $lastName")
+            }
         }
     }
 

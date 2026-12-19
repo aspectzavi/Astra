@@ -71,8 +71,14 @@ class AuthViewModel(
         }
     }
 
-    fun signUp(email: String, password: String) = execute(email) {
-        repository.signUp(email.trim(), password)
+    fun signUp(email: String, password: String, firstName: String, lastName: String, phone: String) = execute(email) {
+        val cleanFirstName = firstName.trim()
+        val cleanLastName = lastName.trim()
+        val cleanPhone = phone.trim()
+        if (cleanFirstName.isBlank() || cleanLastName.isBlank() || cleanPhone.isBlank()) {
+            throw IllegalArgumentException("Enter your first name, last name, and phone number.")
+        }
+        repository.signUp(email.trim(), password, cleanFirstName, cleanLastName, cleanPhone)
         _uiState.value = _uiState.value.copy(
             pendingVerificationEmail = email.trim(),
             infoMessage = "Account created. Check your email and tap the verification link before signing in."

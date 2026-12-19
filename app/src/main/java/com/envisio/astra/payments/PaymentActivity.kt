@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -58,12 +59,12 @@ class PaymentActivity : ComponentActivity() {
     private var message by mutableStateOf("")
     private var loading by mutableStateOf(false)
     private val fieldColors @Composable get() = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary,
-        focusedContainerColor = MatteSurface,
-        unfocusedContainerColor = MatteSurface,
-        focusedLabelColor = TextPrimary,
-        unfocusedLabelColor = TextSecondary,
+        focusedTextColor = Color.Black,
+        unfocusedTextColor = Color.Black,
+        focusedContainerColor = Color.White,
+        unfocusedContainerColor = Color.White,
+        focusedLabelColor = Color.DarkGray,
+        unfocusedLabelColor = Color.DarkGray,
         focusedBorderColor = AccentPurple,
         unfocusedBorderColor = TextSecondary,
         cursorColor = AccentPurple
@@ -99,7 +100,7 @@ class PaymentActivity : ComponentActivity() {
                         label = { Text("First name", color = TextSecondary) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = fieldColors,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary)
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.Black)
                     )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
@@ -108,7 +109,7 @@ class PaymentActivity : ComponentActivity() {
                         label = { Text("Last name", color = TextSecondary) },
                         modifier = Modifier.fillMaxWidth(),
                         colors = fieldColors,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary)
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.Black)
                     )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
@@ -118,7 +119,7 @@ class PaymentActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = fieldColors,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary)
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.Black)
                     )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
@@ -128,7 +129,7 @@ class PaymentActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         colors = fieldColors,
-                        textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary)
+                        textStyle = androidx.compose.ui.text.TextStyle(color = Color.Black)
                     )
                     Spacer(Modifier.height(16.dp))
                     Button(

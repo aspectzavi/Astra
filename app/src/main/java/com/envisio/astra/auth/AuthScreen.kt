@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,7 +45,7 @@ import com.envisio.astra.presentation.theme.TextSecondary
 fun AuthScreen(
     state: AuthUiState,
     onSignIn: (String, String) -> Unit,
-    onSignUp: (String, String) -> Unit,
+    onSignUp: (String, String, String, String, String) -> Unit,
     onResendVerification: () -> Unit,
     onForgotPassword: (String) -> Unit,
     onUpdatePassword: (String) -> Unit,
@@ -52,6 +53,9 @@ fun AuthScreen(
     onCancelPasswordRecovery: () -> Unit
 ) {
     var email by remember { mutableStateOf("") }
+    var firstName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isSignUp by remember { mutableStateOf(false) }
     var isPasswordVisible by remember { mutableStateOf(false) }
@@ -83,6 +87,36 @@ fun AuthScreen(
                 Spacer(Modifier.height(24.dp))
 
                 if (!state.isPasswordUpdate) {
+                    if (isSignUp && !state.isPasswordRecovery) {
+                        OutlinedTextField(
+                            value = firstName,
+                            onValueChange = { firstName = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("First name") },
+                            singleLine = true,
+                            enabled = !state.isLoading
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = lastName,
+                            onValueChange = { lastName = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Last name") },
+                            singleLine = true,
+                            enabled = !state.isLoading
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = { phone = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Phone number") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            enabled = !state.isLoading
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
                     OutlinedTextField(
                         value = email,
                         onValueChange = { email = it },
@@ -119,7 +153,7 @@ fun AuthScreen(
                         when {
                             state.isPasswordRecovery -> onForgotPassword(email)
                             state.isPasswordUpdate -> onUpdatePassword(password)
-                            isSignUp -> onSignUp(email, password)
+                            isSignUp -> onSignUp(email, password, firstName, lastName, phone)
                             else -> onSignIn(email, password)
                         }
                     },
@@ -127,7 +161,8 @@ fun AuthScreen(
                     enabled = !state.isLoading && when {
                         state.isPasswordRecovery -> email.isNotBlank()
                         state.isPasswordUpdate -> password.length >= 8
-                        else -> email.isNotBlank() && password.length >= if (isSignUp) 8 else 1
+                        else -> email.isNotBlank() && password.length >= (if (isSignUp) 8 else 1) &&
+                            (!isSignUp || (firstName.isNotBlank() && lastName.isNotBlank() && phone.isNotBlank()))
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
                 ) {

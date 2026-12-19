@@ -151,7 +151,9 @@ class MainActivity : ComponentActivity() {
                 AuthScreen(
                     state = authState,
                     onSignIn = { email, password -> authViewModel.signIn(email, password) },
-                    onSignUp = { email, password -> authViewModel.signUp(email, password) },
+                    onSignUp = { email, password, firstName, lastName, phone ->
+                        authViewModel.signUp(email, password, firstName, lastName, phone)
+                    },
                     onResendVerification = { authViewModel.resendVerification() },
                     onForgotPassword = { email -> authViewModel.sendPasswordReset(email) },
                     onUpdatePassword = { password -> authViewModel.updatePassword(password) },

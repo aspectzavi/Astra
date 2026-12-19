@@ -37,7 +37,9 @@ class AboutActivity : ComponentActivity() {
                           Column(Modifier.padding(20.dp)) {
                             Icon(Icons.Default.Info, null, tint = AccentPurple, modifier = Modifier.size(48.dp))
                         Spacer(Modifier.height(12.dp)); Text("About Astra", color = TextPrimary, fontSize = 28.sp)
-                        Spacer(Modifier.height(8.dp)); Text("Astra is a floating AI study assistant for reading screens, PDFs, notes, and linked quiz pages.", color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp)
+                        Spacer(Modifier.height(8.dp)); Text("Astra is an educational AI study app that helps students understand lessons, revise notes, work through PDFs, practise quizzes, and get guidance while studying.", color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp)
+                        Spacer(Modifier.height(20.dp)); Text("Built for students", color = AccentPurple, fontSize = 18.sp)
+                        Spacer(Modifier.height(6.dp)); Text("Use Astra to scan study notes, ask questions about learning materials, practise different quiz formats, and receive step-by-step tutoring support.", color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp)
                         Spacer(Modifier.height(24.dp)); Text("Created by", color = TextSecondary, fontSize = 13.sp)
                         Text("Kevin Kamau", color = TextPrimary, fontSize = 17.sp)
                         Text("Mike Ondiala", color = TextPrimary, fontSize = 17.sp)
