@@ -288,6 +288,15 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
+                AccessSummaryCard(
+                    credits = uiState.credits,
+                    plan = uiState.accessPlan,
+                    loading = uiState.isAccessLoading,
+                    onOpenPayments = onOpenPayments
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
                 PdfToolsCard(uiState, onImportPdf, onPickStudyImage, onTakeStudyPhoto, onAskAboutPdf, onAskAboutPhoto, onGeneratePracticeQuiz, onSelectQuizFormat, onAskTutor, onUpdateNotes, onExportPdf)
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -399,7 +408,6 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                // NVIDIA API Key Configuration
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -412,7 +420,7 @@ fun HomeScreen(
                             Icon(Icons.Default.Key, contentDescription = null, tint = AccentPurple)
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "NVIDIA NIM API Key",
+                                text = "Astra AI service",
                                 color = TextPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
@@ -422,30 +430,11 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "A valid NVIDIA API key is required to query nemotron-3.5-bolt-e4b.",
+                            text = "Astra securely manages the AI service for your account. Your provider key is never stored on this device.",
                             color = TextSecondary,
                             fontSize = 12.sp
                         )
 
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        OutlinedTextField(
-                            value = uiState.apiKeyInput,
-                            onValueChange = onUpdateApiKey,
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("API Key") },
-                            singleLine = true,
-                            visualTransformation = if (isApiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconButton(onClick = { isApiKeyVisible = !isApiKeyVisible }) {
-                                    Icon(
-                                        imageVector = if (isApiKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = "Toggle key visibility",
-                                        tint = TextSecondary
-                                    )
-                                }
-                            }
-                        )
                     }
                 }
 
@@ -617,7 +606,7 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             "1. Grant Overlay and notification permissions.\n" +
-                                    "2. Add your NVIDIA API key and load/select a model.\n" +
+                                    "2. Confirm your Astra access and choose a study tool.\n" +
                                     "3. Tap Start Assistant. The floating button appears over other apps.\n" +
                                     "4. Tap the button to approve screen capture the first time, then scan any screen.\n" +
                                     "5. Drag or resize the answer panel. Use Capture Screen to scan again, Retry after an error, or Use app to interact with the app underneath.",
@@ -658,7 +647,7 @@ fun HomeScreen(
                             Text(
                                 text = "Screen captures occur on-demand only when you tap the floating widget. " +
                                         "Bitmaps are processed in device RAM by ML Kit and immediately destroyed. " +
-                                        "Extracted text is transmitted to NVIDIA NIM API for intelligence generation.",
+                                        "Extracted text is sent through Astra's protected study service for answer generation.",
                                 color = TextSecondary,
                                 fontSize = 12.sp,
                                 lineHeight = 16.sp
@@ -670,6 +659,33 @@ fun HomeScreen(
         }
     }
 }
+}
+
+@Composable
+private fun AccessSummaryCard(
+    credits: Int,
+    plan: String,
+    loading: Boolean,
+    onOpenPayments: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MatteSurfaceVariant),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.School, contentDescription = null, tint = AccentPurple, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Study access", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(if (loading) "Refreshing access…" else "$credits credits • ${plan.replace('_', ' ')}", color = TextSecondary, fontSize = 12.sp)
+            }
+            OutlinedButton(onClick = onOpenPayments) { Text("Packages", fontSize = 12.sp) }
+        }
+    }
 }
 
 @Composable
@@ -922,17 +938,9 @@ fun SettingsScreen(
                 Spacer(Modifier.height(14.dp))
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MatteSurface), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Key, null, tint = AccentPurple); Spacer(Modifier.width(8.dp)); Text("AI configuration", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Key, null, tint = AccentPurple); Spacer(Modifier.width(8.dp)); Text("Astra AI service", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(value = state.apiKeyInput, onValueChange = onUpdateApiKey, modifier = Modifier.fillMaxWidth(), label = { Text("NVIDIA API key") }, singleLine = true, visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { IconButton({ apiKeyVisible = !apiKeyVisible }) { Icon(if (apiKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility, "Toggle key visibility") } })
-                        Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) {
-                                OutlinedButton({ modelMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = state.availableModels.isNotEmpty()) { Text(state.selectedModel.ifBlank { "Load models first" }, maxLines = 1) }
-                                DropdownMenu(modelMenu, { modelMenu = false }) { state.availableModels.forEach { model -> DropdownMenuItem({ Text(model) }, { onSelectModel(model); modelMenu = false }) } }
-                            }
-                            Spacer(Modifier.width(8.dp)); OutlinedButton(onLoadModels, enabled = state.isApiKeyConfigured && !state.isLoadingModels) { Text(if (state.isLoadingModels) "Loading" else "Load") }
-                        }
+                        Text("AI access, provider credentials, and usage limits are managed securely by Astra. Credits are checked before each study request.", color = TextSecondary, fontSize = 13.sp, lineHeight = 19.sp)
                     }
                 }
                 Spacer(Modifier.height(14.dp))

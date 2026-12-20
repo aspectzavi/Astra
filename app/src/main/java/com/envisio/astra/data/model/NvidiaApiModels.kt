@@ -54,6 +54,13 @@ data class ApiErrorResponse(
 )
 
 @Serializable
+data class ManagedAiRequest(
+    @SerialName("eventType") val eventType: String,
+    @SerialName("messages") val messages: List<ChatMessage>,
+    @SerialName("model") val model: String
+)
+
+@Serializable
 data class NvidiaModelsResponse(
     @SerialName("data") val data: List<NvidiaModel> = emptyList()
 )

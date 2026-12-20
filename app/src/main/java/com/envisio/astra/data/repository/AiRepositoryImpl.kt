@@ -15,7 +15,7 @@ class AiRepositoryImpl(
     }
 
     override suspend fun answerDocument(prompt: String): AppResult<AiAnswer> =
-        nvidiaAiClient.generateAnswer(prompt)
+        nvidiaAiClient.generateDocumentAnswer(prompt)
 
     override suspend fun answerQuiz(pages: List<QuizPage>): AppResult<AiAnswer> {
         return nvidiaAiClient.generateQuizAnswer(pages)

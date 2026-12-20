@@ -25,13 +25,15 @@ import com.envisio.astra.domain.model.QuizCaptureMode
 import com.envisio.astra.domain.model.QuizFormat
 import com.envisio.astra.pdf.PdfDocumentProcessor
 import com.envisio.astra.pdf.StudyImageProcessor
+import com.envisio.astra.billing.AccessClient
 
 class HomeViewModel(
     private val appConfig: AppConfig,
     private val projectionController: MediaProjectionController,
     private val nvidiaAiClient: NvidiaAiClient,
     private val pdfProcessor: PdfDocumentProcessor,
-    private val imageProcessor: StudyImageProcessor
+    private val imageProcessor: StudyImageProcessor,
+    private val accessClient: AccessClient
 ) : ViewModel() {
 
     private var pdfText: String = ""
@@ -53,7 +55,6 @@ class HomeViewModel(
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         )?.contains(context.packageName, ignoreCase = true) == true
-        val keyConfigured = appConfig.isApiKeyConfigured()
         val isServiceActive = isServiceRunning(context, FloatingWidgetService::class.java)
 
         _uiState.update {
@@ -62,8 +63,8 @@ class HomeViewModel(
                 isNotificationPermissionGranted = notifGranted,
                 isAccessibilityEnabled = accessibilityEnabled,
                 isScreenCaptureAuthorized = screenCaptureAuth,
-                isApiKeyConfigured = keyConfigured,
-                apiKeyInput = appConfig.apiKey,
+                isApiKeyConfigured = true,
+                apiKeyInput = "",
                 selectedModel = appConfig.nvidiaModel,
                 ocrLanguage = appConfig.ocrLanguage,
                 quizCaptureMode = appConfig.quizCaptureMode,
@@ -73,21 +74,10 @@ class HomeViewModel(
     }
 
     fun updateApiKey(newKey: String) {
-        appConfig.apiKey = newKey
-        _uiState.update {
-            it.copy(
-                apiKeyInput = newKey,
-                isApiKeyConfigured = appConfig.isApiKeyConfigured(),
-                availableModels = emptyList()
-            )
-        }
+        // Provider credentials are managed by the Astra backend, never by the device.
     }
 
     fun loadModels() {
-        if (!appConfig.isApiKeyConfigured()) {
-            _uiState.update { it.copy(errorMessage = "Enter a valid NVIDIA API key before loading models.") }
-            return
-        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingModels = true, errorMessage = null) }
             when (val result = nvidiaAiClient.listModels()) {
@@ -101,6 +91,24 @@ class HomeViewModel(
                 is AppResult.Error -> _uiState.update {
                     it.copy(isLoadingModels = false, errorMessage = result.message)
                 }
+            }
+        }
+        refreshAccess()
+    }
+
+    fun refreshAccess() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isAccessLoading = true) }
+            when (val result = accessClient.snapshot()) {
+                is AppResult.Success -> _uiState.update {
+                    it.copy(
+                        accessAllowed = result.data.allowed,
+                        accessPlan = result.data.plan,
+                        credits = result.data.credits,
+                        isAccessLoading = false
+                    )
+                }
+                is AppResult.Error -> _uiState.update { it.copy(isAccessLoading = false) }
             }
         }
     }
@@ -303,11 +311,12 @@ class HomeViewModel(
         private val projectionController: MediaProjectionController,
         private val nvidiaAiClient: NvidiaAiClient,
         private val pdfProcessor: PdfDocumentProcessor,
-        private val imageProcessor: StudyImageProcessor
+        private val imageProcessor: StudyImageProcessor,
+        private val accessClient: AccessClient
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return HomeViewModel(appConfig, projectionController, nvidiaAiClient, pdfProcessor, imageProcessor) as T
+            return HomeViewModel(appConfig, projectionController, nvidiaAiClient, pdfProcessor, imageProcessor, accessClient) as T
         }
     }
 }

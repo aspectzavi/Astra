@@ -88,7 +88,8 @@ class MainActivity : ComponentActivity() {
             container.mediaProjectionController,
             container.nvidiaAiClient,
             container.pdfDocumentProcessor,
-            container.studyImageProcessor
+            container.studyImageProcessor,
+            container.accessClient
         )
         viewModel = ViewModelProvider(this, factory)[HomeViewModel::class.java]
         authViewModel = ViewModelProvider(

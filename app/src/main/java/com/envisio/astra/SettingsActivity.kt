@@ -34,7 +34,8 @@ class SettingsActivity : ComponentActivity() {
             container.mediaProjectionController,
             container.nvidiaAiClient,
             container.pdfDocumentProcessor,
-            container.studyImageProcessor
+            container.studyImageProcessor,
+            container.accessClient
         ))[HomeViewModel::class.java]
         setContent {
             val state = viewModel.uiState.collectAsStateWithLifecycle().value

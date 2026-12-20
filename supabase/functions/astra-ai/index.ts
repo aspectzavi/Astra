@@ -1,0 +1,76 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { ...corsHeaders, "Content-Type": "application/json" },
+});
+
+const costs: Record<string, number> = {
+  screen_question: 1,
+  photo_question: 2,
+  pdf_question: 3,
+  quiz_answer: 3,
+  tutor_session: 5,
+};
+
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  try {
+    const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+    if (!token) return json({ error: "Authentication required" }, 401);
+
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
+    const userClient = createClient(url, anonKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: userData, error: userError } = await userClient.auth.getUser(token);
+    if (userError || !userData.user) return json({ error: "Authentication required" }, 401);
+
+    const body = await request.json();
+    const eventType = String(body.eventType ?? "screen_question");
+    const creditCost = costs[eventType] ?? 1;
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+    if (messages.length === 0 || messages.length > 20) return json({ error: "Invalid study request" }, 400);
+
+    const { data: access, error: accessError } = await userClient.rpc("consume_ai_credit", {
+      p_event_type: eventType,
+      p_credits: creditCost,
+      p_metadata: { model: String(body.model ?? ""), message_count: messages.length },
+    });
+    if (accessError) return json({ error: "Access could not be checked" }, 500);
+    if (!access?.allowed) {
+      const reason = access?.reason === "insufficient_credits" ? "You have used your available Astra credits." :
+        access?.reason === "email_not_verified" ? "Verify your email before using Astra." :
+        "Your Astra access is not active.";
+      return json({ error: reason, reason, credits: access?.credits ?? 0 }, 402);
+    }
+
+    const providerKey = Deno.env.get("NVIDIA_API_KEY");
+    if (!providerKey) return json({ error: "Astra AI is not configured yet." }, 503);
+    const providerResponse = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${providerKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: Deno.env.get("NVIDIA_MODEL") ?? "nvidia/nemotron-3.5-bolt-e4b",
+        messages,
+        temperature: 0.2,
+        max_tokens: 1024,
+      }),
+    });
+    const providerBody = await providerResponse.json().catch(() => ({}));
+    if (!providerResponse.ok) return json({ error: "Astra AI is temporarily unavailable." }, 502);
+    return json({ ...providerBody, creditsRemaining: access.credits });
+  } catch (_error) {
+    return json({ error: "Astra could not complete that study request." }, 500);
+  }
+});
