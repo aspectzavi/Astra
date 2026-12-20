@@ -238,7 +238,7 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
                         onClick = if (uiState.isServiceRunning) onStopAssistant else onStartAssistant,
-                        enabled = uiState.isServiceRunning || uiState.isOverlayPermissionGranted,
+                        enabled = true,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (uiState.isServiceRunning) ErrorRed else AccentPurple
                         ),

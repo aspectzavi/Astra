@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -189,13 +190,15 @@ fun FloatingResultCard(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = state.answer,
-                                    color = TextPrimary,
-                                    fontSize = 15.sp,
-                                    lineHeight = 22.sp,
-                                    fontWeight = FontWeight.Normal
-                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = state.answer,
+                                        color = TextPrimary,
+                                        fontSize = 15.sp,
+                                        lineHeight = 22.sp,
+                                        fontWeight = FontWeight.Normal
+                                    )
+                                }
 
                                 if (!state.explanation.isNullOrBlank()) {
                                     Spacer(modifier = Modifier.height(10.dp))
@@ -213,12 +216,14 @@ fun FloatingResultCard(
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = state.explanation,
-                                                color = TextSecondary,
-                                                fontSize = 13.sp,
-                                                lineHeight = 18.sp
-                                            )
+                                            SelectionContainer {
+                                                Text(
+                                                    text = state.explanation,
+                                                    color = TextSecondary,
+                                                    fontSize = 13.sp,
+                                                    lineHeight = 18.sp
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -326,6 +331,21 @@ fun FloatingResultCard(
                             }
                             TextButton(onClick = onAnswerQuiz) {
                                 Text("Send pages", fontSize = 12.sp, color = AccentPurple)
+                            }
+                        }
+                        if (state is OverlayState.Success) {
+                            IconButton(
+                                onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val fullText = buildString {
+                                        append(state.answer)
+                                        if (!state.explanation.isNullOrBlank()) append("\n\nExplanation\n${state.explanation}")
+                                    }
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Astra AI response", fullText))
+                                    Toast.makeText(context, "Copied answer and explanation", Toast.LENGTH_SHORT).show()
+                                }
+                            ) {
+                                Icon(Icons.Default.ContentCopy, "Copy answer and explanation", tint = AccentPurple)
                             }
                         }
                         TextButton(onClick = onSwitchQuizMode) {

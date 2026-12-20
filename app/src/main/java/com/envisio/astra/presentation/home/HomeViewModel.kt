@@ -147,8 +147,9 @@ class HomeViewModel(
     fun startAssistant(context: Context) {
         if (!Settings.canDrawOverlays(context)) {
             _uiState.update {
-                it.copy(errorMessage = "Overlay permission is required before starting Astra.")
+                it.copy(errorMessage = "Allow Astra to display over other apps, then tap Start again.")
             }
+            requestOverlayPermission(context)
             return
         }
 
