@@ -17,23 +17,37 @@ const normalizePhone = (value: string) => {
   return compact;
 };
 
+const plans: Record<string, { priceKes: number; credits: number; durationDays: number; name: string }> = {
+  student: { priceKes: 299, credits: 100, durationDays: 30, name: "Student" },
+  standard: { priceKes: 999, credits: 500, durationDays: 30, name: "Standard" },
+  premium: { priceKes: 1999, credits: 1500, durationDays: 90, name: "Premium" },
+};
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ ok: false, message: "Method not allowed" }, 405);
 
   try {
     const body = await request.json();
+    const token = request.headers.get("Authorization")?.replace("Bearer ", "");
+    if (!token) return json({ ok: false, message: "Please sign in again." }, 401);
     const email = String(body.email ?? "").trim();
     const firstName = String(body.firstName ?? "").trim();
     const lastName = String(body.lastName ?? "").trim();
     const phone = normalizePhone(String(body.phone ?? ""));
-    const amountKes = Number(body.amountKes);
+    const planCode = String(body.planCode ?? "");
+    const plan = plans[planCode];
     const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
     const provider = Deno.env.get("PAYSTACK_MOBILE_MONEY_PROVIDER") ?? "mpesa";
 
     if (!secret) return json({ ok: false, message: "Payment service is not configured." }, 503);
-    if (!email || !firstName || !lastName || !/^\+254(?:7|1)\d{8}$/.test(phone) || !Number.isFinite(amountKes) || amountKes <= 0) {
-      return json({ ok: false, message: "Enter a name, valid amount, and Kenyan phone number." }, 400);
+    const adminClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: userData, error: userError } = await adminClient.auth.getUser(token);
+    if (userError || !userData.user || userData.user.email?.toLowerCase() !== email.toLowerCase()) {
+      return json({ ok: false, message: "Please sign in again." }, 401);
+    }
+    if (!plan || !email || !firstName || !lastName || !/^\+254(?:7|1)\d{8}$/.test(phone)) {
+      return json({ ok: false, message: "Select a package and enter a valid Kenyan phone number." }, 400);
     }
 
     const authHeaders = { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" };
@@ -74,15 +88,24 @@ Deno.serve(async (request) => {
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         email,
-        amount: Math.round(amountKes * 100),
+        amount: plan.priceKes * 100,
         currency: "KES",
         mobile_money: { phone, provider },
         metadata: {
           custom_fields: [
+            { display_name: "Astra user ID", variable_name: "user_id", value: userData.user.id },
+            { display_name: "Astra package", variable_name: "plan_code", value: planCode },
+            { display_name: "Credits", variable_name: "credits", value: String(plan.credits) },
+            { display_name: "Duration days", variable_name: "duration_days", value: String(plan.durationDays) },
             { display_name: "First name", variable_name: "first_name", value: firstName },
             { display_name: "Last name", variable_name: "last_name", value: lastName },
             { display_name: "Phone", variable_name: "phone", value: phone },
           ],
+          user_id: userData.user.id,
+          plan_code: planCode,
+          plan_name: plan.name,
+          credits: plan.credits,
+          duration_days: plan.durationDays,
         },
       }),
     });
@@ -98,3 +121,4 @@ Deno.serve(async (request) => {
     return json({ ok: false, message: "Payment could not be started." }, 400);
   }
 });
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";

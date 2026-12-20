@@ -10,7 +10,15 @@ supabase secrets set PAYSTACK_SECRET_KEY=sk_live_... PAYSTACK_MOBILE_MONEY_PROVI
 supabase functions deploy paystack-mpesa-charge
 ```
 
-3. Configure Paystack webhooks and use the transaction reference to grant access only after a successful verification/webhook event. The initial mobile-money response can be asynchronous; do not grant credits merely because the prompt was sent.
+3. Deploy both payment functions and configure this Paystack webhook URL:
+
+```text
+npx supabase functions deploy paystack-mpesa-charge --no-verify-jwt
+npx supabase functions deploy paystack-webhook --no-verify-jwt
+https://xsjdoveqifhnwgzjbumo.supabase.co/functions/v1/paystack-webhook
+```
+
+The app now sends a package code; the server ignores any client amount and uses the configured package price. Credits and access are granted only after Paystack sends a signed `charge.success` webhook.
 4. Host `UPDATE_MANIFEST_EXAMPLE.json` as `https://envisio.co.ke/astra/update.json`, replacing the version and APK URL for every release.
 
 Never commit `sk_live_...` or any other Paystack secret to this repository.

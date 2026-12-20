@@ -169,6 +169,7 @@ class HomeViewModel(
     }
 
     fun stopAssistant(context: Context) {
+        FloatingWidgetService.stopService(context)
         context.stopService(Intent(context, FloatingWidgetService::class.java))
         projectionController.clearAuthorizationData()
         _uiState.update { it.copy(isServiceRunning = false, isScreenCaptureAuthorized = false) }

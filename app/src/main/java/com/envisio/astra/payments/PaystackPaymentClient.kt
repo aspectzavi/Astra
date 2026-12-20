@@ -10,6 +10,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import kotlinx.serialization.Serializable
+import com.envisio.astra.auth.SupabaseClientProvider
+import io.github.jan.supabase.auth.auth
 
 @Serializable
 data class PaymentRequest(
@@ -17,7 +19,8 @@ data class PaymentRequest(
     val phone: String,
     val amountKes: Double,
     val firstName: String,
-    val lastName: String
+    val lastName: String,
+    val planCode: String
 )
 
 @Serializable
@@ -33,10 +36,12 @@ class PaystackPaymentClient(private val httpClient: HttpClient) {
     suspend fun requestMpesaPrompt(request: PaymentRequest): PaymentResponse {
         val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
         require(baseUrl.isNotBlank()) { "Supabase is not configured." }
+        val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull()
+            ?: error("Please sign in again before paying.")
         return httpClient.post("$baseUrl/functions/v1/paystack-mpesa-charge") {
             contentType(ContentType.Application.Json)
             header("apikey", BuildConfig.SUPABASE_KEY)
-            header(HttpHeaders.Authorization, "Bearer ${BuildConfig.SUPABASE_KEY}")
+            header(HttpHeaders.Authorization, "Bearer $token")
             setBody(request)
         }.body()
     }
