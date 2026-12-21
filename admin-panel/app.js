@@ -65,15 +65,36 @@ async function loadDashboard() {
     $("usage-body").innerHTML = (data.recentUsage || []).map((event) => `<tr><td>${event.profiles?.email || event.user_id}</td><td>${event.event_type}</td><td>${event.credits_used}</td><td>${formatDate(event.created_at)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No usage recorded yet.</td></tr>';
     renderPayments(data.transactions || []);
     renderAudit(data.auditLogs || []);
-  } catch (error) { $("dashboard-error").textContent = error.message; }
+    return true;
+  } catch (error) { $("dashboard-error").textContent = error.message; return false; }
 }
 
 $("login-form").addEventListener("submit", async (event) => {
-  event.preventDefault(); $("login-error").textContent = "";
-  const { error } = await supabase.auth.signInWithPassword({ email: $("email").value, password: $("password").value });
-  if (error) { $("login-error").textContent = "Invalid admin credentials."; return; }
-  const { data: { user } } = await supabase.auth.getUser();
-  $("admin-email").textContent = user?.email || ""; showDashboard(true); loadDashboard();
+  event.preventDefault();
+  const button = $("sign-in-button");
+  $("login-error").textContent = "";
+  $("login-status").textContent = "Signing in...";
+  button.disabled = true;
+  try {
+    const { error } = await supabase.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    if (error) throw new Error("Invalid email or password.");
+    const { data: { user } } = await supabase.auth.getUser();
+    $("admin-email").textContent = user?.email || "";
+    showDashboard(true);
+    const loaded = await loadDashboard();
+    if (!loaded) {
+      await supabase.auth.signOut();
+      showDashboard(false);
+      throw new Error("This account is not an active Astra admin.");
+    }
+    $("login-status").textContent = "";
+  } catch (error) {
+    showDashboard(false);
+    $("login-error").textContent = error.message || "Unable to sign in. Try again.";
+    $("login-status").textContent = "";
+  } finally {
+    button.disabled = false;
+  }
 });
 
 $("refresh").addEventListener("click", loadDashboard);
