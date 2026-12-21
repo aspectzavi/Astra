@@ -32,16 +32,28 @@
           <article class="card stat"><span>Verified users</span><strong id="verified-users">—</strong></article>
           <article class="card stat"><span>Active subscriptions</span><strong id="active-subscriptions">—</strong></article>
           <article class="card stat"><span>Usage events</span><strong id="usage-events">—</strong></article>
+          <article class="card stat"><span>Successful payments</span><strong id="successful-payments">0</strong></article>
+          <article class="card stat"><span>Revenue (KES)</span><strong id="revenue-kes">0</strong></article>
         </div>
 
         <section class="card section">
           <div class="section-heading"><div><p class="eyebrow">CUSTOMER ACCESS</p><h2>Users</h2></div><input id="user-filter" class="filter" placeholder="Filter users" /></div>
-          <div class="table-wrap"><table><thead><tr><th>User</th><th>Verification</th><th>Plan</th><th>Credits</th><th>Status</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>User</th><th>Verification</th><th>Plan</th><th>Credits</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div>
         </section>
 
         <section class="card section">
           <div class="section-heading"><div><p class="eyebrow">ACTIVITY</p><h2>Recent usage</h2></div></div>
           <div class="table-wrap"><table><thead><tr><th>User</th><th>Event</th><th>Credits</th><th>Time</th></tr></thead><tbody id="usage-body"></tbody></table></div>
+        </section>
+
+        <section class="card section">
+          <div class="section-heading"><div><p class="eyebrow">REVENUE</p><h2>Payments</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>User ID</th><th>Reference</th><th>Package</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead><tbody id="payments-body"></tbody></table></div>
+        </section>
+
+        <section class="card section">
+          <div class="section-heading"><div><p class="eyebrow">CONTROL LOG</p><h2>Admin audit log</h2></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Action</th><th>Admin</th><th>Target user</th><th>Time</th></tr></thead><tbody id="audit-body"></tbody></table></div>
         </section>
       </section>
     </main>

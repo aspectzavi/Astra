@@ -26,6 +26,15 @@ async function callAdmin(path = "", options = {}) {
 
 function formatDate(value) { return value ? new Date(value).toLocaleString() : "—"; }
 function verified(user) { return user.email_verified_at ? '<span class="pill good">Verified</span>' : '<span class="pill warn">Unverified</span>'; }
+function escapeHtml(value) { return String(value ?? "").replace(/[&<>\'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char])); }
+
+function renderPayments(transactions = []) {
+  $("payments-body").innerHTML = transactions.map((item) => `<tr><td>${escapeHtml(item.user_id)}</td><td>${escapeHtml(item.provider_reference)}</td><td>${escapeHtml(item.plan_code)}</td><td>KES ${item.amount_kes ?? 0}</td><td><span class="pill ${item.status === "success" ? "good" : item.status === "pending" ? "warn" : "bad"}">${escapeHtml(item.status)}</span></td><td>${formatDate(item.created_at)}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">No payments recorded yet.</td></tr>';
+}
+
+function renderAudit(logs = []) {
+  $("audit-body").innerHTML = logs.map((item) => `<tr><td>${escapeHtml(item.action)}</td><td>${escapeHtml(item.admin_user_id)}</td><td>${escapeHtml(item.target_user_id || "—")}</td><td>${formatDate(item.created_at)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No admin actions recorded yet.</td></tr>';
+}
 
 function renderUsers() {
   const filter = $("user-filter").value.toLowerCase();
@@ -35,8 +44,9 @@ function renderUsers() {
       <td>${verified(user)}</td>
       <td>${user.subscription?.plan || "free"}</td>
       <td>${user.credits ?? 0}</td>
+      <td><span class="pill">${user.role || "user"}</span></td>
       <td><span class="pill ${user.status === "active" ? "good" : "warn"}">${user.status}</span></td>
-      <td class="row-actions"><button data-action="${user.status === "active" ? "suspend" : "activate"}" data-user="${user.id}">${user.status === "active" ? "Suspend" : "Activate"}</button><button data-action="grant_credits" data-user="${user.id}">Add credits</button></td>
+      <td class="row-actions"><button data-action="${user.status === "active" ? "suspend" : "activate"}" data-user="${user.id}">${user.status === "active" ? "Suspend" : "Activate"}</button><button data-action="grant_credits" data-user="${user.id}">Add credits</button><button data-action="set_role" data-role="${user.role === "admin" ? "user" : "admin"}" data-user="${user.id}">${user.role === "admin" ? "Make user" : "Make admin"}</button></td>
     </tr>`).join("") || '<tr><td colspan="6" class="muted">No users found.</td></tr>';
 }
 
@@ -49,8 +59,12 @@ async function loadDashboard() {
     $("verified-users").textContent = data.stats.verifiedUsers;
     $("active-subscriptions").textContent = data.stats.activeSubscriptions;
     $("usage-events").textContent = data.stats.usageEvents;
+    $("successful-payments").textContent = data.stats.successfulPayments ?? 0;
+    $("revenue-kes").textContent = Number(data.stats.revenueKes ?? 0).toLocaleString();
     renderUsers();
     $("usage-body").innerHTML = (data.recentUsage || []).map((event) => `<tr><td>${event.profiles?.email || event.user_id}</td><td>${event.event_type}</td><td>${event.credits_used}</td><td>${formatDate(event.created_at)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No usage recorded yet.</td></tr>';
+    renderPayments(data.transactions || []);
+    renderAudit(data.auditLogs || []);
   } catch (error) { $("dashboard-error").textContent = error.message; }
 }
 
@@ -69,7 +83,8 @@ $("users-body").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]"); if (!button) return;
   let amount;
   if (button.dataset.action === "grant_credits") { amount = Number(window.prompt("Credits to add:")); if (!Number.isInteger(amount) || amount <= 0) return; }
-  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userId: button.dataset.user, action: button.dataset.action, amount }) }); await loadDashboard(); }
+  if (button.dataset.action === "set_role" && !window.confirm(`Change this user's role to ${button.dataset.role}?`)) return;
+  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userId: button.dataset.user, action: button.dataset.action, amount, role: button.dataset.role }) }); await loadDashboard(); }
   catch (error) { $("dashboard-error").textContent = error.message; }
 });
 

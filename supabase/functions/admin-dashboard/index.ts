@@ -44,11 +44,14 @@ Deno.serve(async (request) => {
     const { client, adminId } = await requireAdmin(request);
 
     if (request.method === "GET") {
-      const [{ count: totalUsers }, { count: verifiedUsers }, { count: activeSubscriptions }, { count: events }] = await Promise.all([
+      const [{ count: totalUsers }, { count: verifiedUsers }, { count: activeSubscriptions }, { count: events }, { data: transactions }, { data: plans }, { data: auditLogs }] = await Promise.all([
         client.from("profiles").select("id", { count: "exact", head: true }),
         client.from("profiles").select("id", { count: "exact", head: true }).not("email_verified_at", "is", null),
         client.from("subscriptions").select("id", { count: "exact", head: true }).eq("status", "active"),
         client.from("usage_events").select("id", { count: "exact", head: true }),
+        client.from("payment_transactions").select("id,provider_reference,user_id,plan_code,amount_kes,status,provider_message,created_at,updated_at").order("created_at", { ascending: false }).limit(100),
+        client.from("plans").select("code,name,description,credits,duration_days,price_kes,active").order("price_kes", { ascending: true }),
+        client.from("admin_audit_log").select("id,admin_user_id,target_user_id,action,details,created_at").order("created_at", { ascending: false }).limit(50),
       ]);
 
       const { data: profiles, error: usersError } = await client
@@ -82,9 +85,16 @@ Deno.serve(async (request) => {
           verifiedUsers: verifiedUsers ?? 0,
           activeSubscriptions: activeSubscriptions ?? 0,
           usageEvents: events ?? 0,
+          successfulPayments: (transactions ?? []).filter((item) => item.status === "success").length,
+          pendingPayments: (transactions ?? []).filter((item) => item.status === "pending").length,
+          failedPayments: (transactions ?? []).filter((item) => ["failed", "cancelled"].includes(item.status)).length,
+          revenueKes: (transactions ?? []).filter((item) => item.status === "success").reduce((sum, item) => sum + Number(item.amount_kes ?? 0), 0),
         },
         users: users ?? [],
         recentUsage: recentUsage ?? [],
+        transactions: transactions ?? [],
+        plans: plans ?? [],
+        auditLogs: auditLogs ?? [],
       });
     }
 
@@ -92,9 +102,11 @@ Deno.serve(async (request) => {
       const body = await request.json();
       const userId = String(body.userId ?? "");
       const action = String(body.action ?? "");
-      if (!userId || !["suspend", "activate", "grant_credits"].includes(action)) {
+      if (!userId || !["suspend", "activate", "grant_credits", "set_role"].includes(action)) {
         return json({ error: "Invalid admin action" }, 400);
       }
+
+      if (userId === adminId && action === "suspend") return json({ error: "You cannot suspend your own admin account." }, 400);
 
       if (action === "grant_credits") {
         const amount = Number(body.amount);
@@ -107,6 +119,13 @@ Deno.serve(async (request) => {
           reason: "admin_grant",
           reference_id: adminId,
         });
+        if (error) throw error;
+      } else if (action === "set_role") {
+        const role = String(body.role ?? "user");
+        if (!["user", "admin"].includes(role) || (userId === adminId && role !== "admin")) {
+          return json({ error: "Invalid role change." }, 400);
+        }
+        const { error } = await client.from("profiles").update({ role, updated_at: new Date().toISOString() }).eq("id", userId);
         if (error) throw error;
       } else {
         const status = action === "suspend" ? "suspended" : "active";

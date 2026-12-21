@@ -193,8 +193,18 @@ class PaymentActivity : ComponentActivity() {
                 Spacer(Modifier.height(4.dp))
                 Text("KES ${transaction.amountKes} • ${transaction.createdAt.replace('T', ' ').take(16)}", color = TextSecondary, fontSize = 12.sp)
                 Text("Ref: ${transaction.providerReference}", color = TextSecondary, fontSize = 11.sp)
+                TextButton(onClick = { shareReceipt(transaction) }) {
+                    Text("Share receipt", color = AccentPurple)
+                }
             }
         }
+    }
+
+    private fun shareReceipt(transaction: PaymentTransaction) {
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "Astra payment receipt\nPackage: ${transaction.planCode}\nAmount: KES ${transaction.amountKes}\nStatus: ${transaction.status}\nReference: ${transaction.providerReference}\nDate: ${transaction.createdAt}")
+        }, "Share payment receipt"))
     }
 
     @Composable
