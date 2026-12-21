@@ -22,7 +22,11 @@ async function callAdmin(path = "", options = {}) {
   if (!session) throw new Error("Your admin session has expired.");
   const response = await fetch(`${ADMIN_FUNCTION_URL}${path}`, {
     ...options,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+    headers: {
+      "Content-Type": "application/json",
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${session.access_token}`,
+    },
   });
   const body = await response.json();
   if (!response.ok) {
