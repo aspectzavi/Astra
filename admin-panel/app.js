@@ -17,6 +17,7 @@ const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE
 
 const $ = (id) => document.getElementById(id);
 let users = [];
+let lastAdminError = null;
 
 function showDashboard(show) {
   $("login-view").hidden = show;
@@ -71,6 +72,7 @@ function renderUsers() {
 
 async function loadDashboard() {
   $("dashboard-error").textContent = "";
+  lastAdminError = null;
   try {
     const data = await callAdmin();
     users = data.users || [];
@@ -86,6 +88,7 @@ async function loadDashboard() {
     renderAudit(data.auditLogs || []);
     return true;
   } catch (error) {
+    lastAdminError = error;
     $("dashboard-error").textContent = error.status === 403
       ? "Your account signed in, but it is not linked to an active Astra admin profile. Ask the owner to run the admin SQL check."
       : error.status === 401
@@ -102,7 +105,11 @@ $("login-form").addEventListener("submit", async (event) => {
   $("login-status").textContent = "Signing in...";
   button.disabled = true;
   try {
-    const { error } = await supabase.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    const signIn = supabase.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+    const { error } = await Promise.race([
+      signIn,
+      new Promise((resolve) => setTimeout(() => resolve({ error: new Error("Authentication timed out. Check your connection and try again.") }), 15000)),
+    ]);
     if (error) {
       const message = String(error.message || "").toLowerCase();
       if (message.includes("confirm")) throw new Error("Confirm your email before signing in, then try again.");
@@ -115,7 +122,13 @@ $("login-form").addEventListener("submit", async (event) => {
     if (!loaded) {
       await supabase.auth.signOut();
       showDashboard(false);
-      throw new Error("Signed in, but this account is not an active Astra admin. Check that profiles.id matches the Auth user ID, and role is admin with status active.");
+      if (lastAdminError?.status === 500) {
+        throw new Error("Your password was accepted, but the admin service is unavailable. The admin-dashboard function needs to be deployed and configured in Supabase.");
+      }
+      if (lastAdminError?.status === 401) {
+        throw new Error("Your password was accepted, but the admin session was rejected. Refresh and try again.");
+      }
+      throw new Error("Your password was accepted, but this account is not an active Astra admin. Check the admin profile link.");
     }
     $("login-status").textContent = "";
   } catch (error) {
