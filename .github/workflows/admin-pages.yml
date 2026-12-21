@@ -30,10 +30,16 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v6
 
+      - name: Stage admin panel at root and nested path
+        run: |
+          mkdir -p _site/admin-panel
+          cp -R admin-panel/. _site/
+          cp -R admin-panel/. _site/admin-panel/
+
       - name: Upload admin panel
         uses: actions/upload-pages-artifact@v5
         with:
-          path: admin-panel
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
