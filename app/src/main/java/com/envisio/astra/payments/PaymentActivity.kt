@@ -86,6 +86,9 @@ class PaymentActivity : ComponentActivity() {
                             Text("Choose a study package. Every new account starts with 10 free credits.", color = TextSecondary)
                             Spacer(Modifier.height(16.dp))
                             AstraPlans.all.drop(1).forEach { plan -> PlanCard(plan, plan == selectedPlan) { selectedPlan = plan } }
+                            OutlinedButton(onClick = { startActivity(Intent(this@PaymentActivity, com.envisio.astra.referral.ReferralActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Refer friends and earn credits")
+                            }
                             Spacer(Modifier.height(16.dp))
                             Text("Your details", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(8.dp))

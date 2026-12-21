@@ -64,6 +64,7 @@
         <activity android:name=".ProfileActivity" android:exported="false" android:label="Profile" />
         <activity android:name=".AboutActivity" android:exported="false" android:label="About Astra" />
         <activity android:name=".history.HistoryActivity" android:exported="false" android:label="Study history" />
+        <activity android:name=".referral.ReferralActivity" android:exported="false" android:label="Refer &amp; earn" />
 
         <activity
             android:name=".ProjectionPermissionActivity"

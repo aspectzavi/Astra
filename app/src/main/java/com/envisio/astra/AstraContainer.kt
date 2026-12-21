@@ -16,6 +16,7 @@ import com.envisio.astra.payments.PaystackPaymentClient
 import com.envisio.astra.core.update.UpdateChecker
 import com.envisio.astra.billing.AccessClient
 import com.envisio.astra.history.StudyHistoryClient
+import com.envisio.astra.referral.ReferralClient
 import io.ktor.client.HttpClient
 
 class AstraContainer(private val context: Context) {
@@ -74,5 +75,9 @@ class AstraContainer(private val context: Context) {
 
     val studyHistoryClient: StudyHistoryClient by lazy {
         StudyHistoryClient(httpClient)
+    }
+
+    val referralClient: ReferralClient by lazy {
+        ReferralClient(httpClient)
     }
 }
