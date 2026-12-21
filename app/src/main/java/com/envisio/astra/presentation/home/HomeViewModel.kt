@@ -63,35 +63,10 @@ class HomeViewModel(
                 isNotificationPermissionGranted = notifGranted,
                 isAccessibilityEnabled = accessibilityEnabled,
                 isScreenCaptureAuthorized = screenCaptureAuth,
-                isApiKeyConfigured = true,
-                apiKeyInput = "",
-                selectedModel = appConfig.nvidiaModel,
                 ocrLanguage = appConfig.ocrLanguage,
                 quizCaptureMode = appConfig.quizCaptureMode,
                 isServiceRunning = isServiceActive
             )
-        }
-    }
-
-    fun updateApiKey(newKey: String) {
-        // Provider credentials are managed by the Astra backend, never by the device.
-    }
-
-    fun loadModels() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingModels = true, errorMessage = null) }
-            when (val result = nvidiaAiClient.listModels()) {
-                is AppResult.Success -> _uiState.update {
-                    it.copy(
-                        availableModels = result.data,
-                        selectedModel = appConfig.nvidiaModel,
-                        isLoadingModels = false
-                    )
-                }
-                is AppResult.Error -> _uiState.update {
-                    it.copy(isLoadingModels = false, errorMessage = result.message)
-                }
-            }
         }
         refreshAccess()
     }
@@ -111,11 +86,6 @@ class HomeViewModel(
                 is AppResult.Error -> _uiState.update { it.copy(isAccessLoading = false) }
             }
         }
-    }
-
-    fun selectModel(model: String) {
-        appConfig.nvidiaModel = model
-        _uiState.update { it.copy(selectedModel = model) }
     }
 
     fun selectOcrLanguage(language: String) {
