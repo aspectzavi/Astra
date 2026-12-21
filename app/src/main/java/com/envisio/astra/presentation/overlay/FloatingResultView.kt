@@ -38,6 +38,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,9 +72,11 @@ fun FloatingResultCard(
     onAnswerQuiz: () -> Unit,
     onSwitchQuizMode: () -> Unit,
     onTogglePassThrough: () -> Unit,
+    onFollowUp: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var followUpText by remember { mutableStateOf("") }
 
     AstraTheme {
         Surface(
@@ -275,6 +283,40 @@ fun FloatingResultCard(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = followUpText,
+                        onValueChange = { followUpText = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        placeholder = { Text("Ask about this scan…", color = TextSecondary, fontSize = 13.sp) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            focusedBorderColor = AccentPurple,
+                            unfocusedBorderColor = BorderGray,
+                            cursorColor = AccentPurple
+                        )
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val question = followUpText.trim()
+                            if (question.isNotBlank()) {
+                                followUpText = ""
+                                onFollowUp(question)
+                            }
+                        },
+                        enabled = followUpText.isNotBlank(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+                    ) { Text("Ask", fontSize = 12.sp) }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 val collectedPages = when (state) {
                     is OverlayState.Success -> state.pageCount

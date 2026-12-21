@@ -57,7 +57,8 @@ data class ApiErrorResponse(
 data class ManagedAiRequest(
     @SerialName("eventType") val eventType: String,
     @SerialName("messages") val messages: List<ChatMessage>,
-    @SerialName("model") val model: String
+    @SerialName("model") val model: String,
+    @SerialName("sessionId") val sessionId: String? = null
 )
 
 @Serializable

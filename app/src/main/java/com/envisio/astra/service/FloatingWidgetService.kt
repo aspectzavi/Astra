@@ -61,7 +61,8 @@ class FloatingWidgetService : Service() {
             onRetryClick = { retryAnalysis() },
             onAddPage = { captureAdditionalPage() },
             onAnswerQuiz = { answerCollectedQuiz() },
-            onSwitchQuizMode = { switchQuizMode() }
+            onSwitchQuizMode = { switchQuizMode() },
+            onFollowUp = { question -> answerFollowUp(question) }
         )
 
         projectionController.setOnProjectionStoppedListener {
@@ -265,9 +266,9 @@ class FloatingWidgetService : Service() {
                 }
 
                 val result = if (quizSessionManager.session.pages.size > 1) {
-                    answerScreenTextUseCase.answerQuiz(quizSessionManager.session.pages)
+                    answerScreenTextUseCase.answerQuiz(quizSessionManager.session.pages, quizSessionManager.session.id)
                 } else {
-                    answerScreenTextUseCase(ocrResult.fullText)
+                    answerScreenTextUseCase(ocrResult.fullText, quizSessionManager.session.id)
                 }
                 when (result) {
                     is AppResult.Success -> {
@@ -305,7 +306,7 @@ class FloatingWidgetService : Service() {
             overlayController.updateState(OverlayState.Processing)
             activeProcessingJob = serviceScope.launch {
                 try {
-                    val result = answerScreenTextUseCase(text)
+                    val result = answerScreenTextUseCase(text, quizSessionManager.session.id)
                     when (result) {
                         is AppResult.Success -> {
                             overlayController.updateState(
@@ -361,13 +362,27 @@ class FloatingWidgetService : Service() {
         }
         overlayController.updateState(OverlayState.Processing)
         activeProcessingJob = serviceScope.launch {
-            when (val result = answerScreenTextUseCase.answerQuiz(quizSessionManager.session.pages)) {
+            when (val result = answerScreenTextUseCase.answerQuiz(quizSessionManager.session.pages, quizSessionManager.session.id)) {
                 is AppResult.Success -> overlayController.updateState(
                     OverlayState.Success(result.data.answer, result.data.explanation, result.data.modelUsed, quizSessionManager.session.pages.size)
                 )
                 is AppResult.Error -> overlayController.updateState(
                     OverlayState.Error(result.message, result.isRetryable, quizSessionManager.session.pages.size)
                 )
+            }
+        }
+    }
+
+    private fun answerFollowUp(question: String) {
+        if (activeProcessingJob?.isActive == true) return
+        overlayController.updateState(OverlayState.Processing)
+        val context = lastExtractedText.orEmpty().ifBlank { "No scan has been captured yet. Answer the student's study question directly." }
+        activeProcessingJob = serviceScope.launch {
+            when (val result = answerScreenTextUseCase.answerFollowUp(question, context, quizSessionManager.session.id)) {
+                is AppResult.Success -> overlayController.updateState(
+                    OverlayState.Success(result.data.answer, result.data.explanation, result.data.modelUsed, quizSessionManager.session.pages.size.coerceAtLeast(1))
+                )
+                is AppResult.Error -> overlayController.updateState(OverlayState.Error(result.message, result.isRetryable, quizSessionManager.session.pages.size))
             }
         }
     }

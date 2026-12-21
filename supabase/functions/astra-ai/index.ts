@@ -19,6 +19,12 @@ const costs: Record<string, number> = {
   tutor_session: 5,
 };
 
+const adminClient = () => createClient(
+  Deno.env.get("SUPABASE_URL")!,
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  { auth: { persistSession: false, autoRefreshToken: false } },
+);
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -40,7 +46,30 @@ Deno.serve(async (request) => {
     const eventType = String(body.eventType ?? "screen_question");
     const creditCost = costs[eventType] ?? 1;
     const messages = Array.isArray(body.messages) ? body.messages : [];
+    const sessionId = String(body.sessionId ?? "");
     if (messages.length === 0 || messages.length > 20) return json({ error: "Invalid study request" }, 400);
+
+    const historyClient = adminClient();
+    const validSessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId);
+    if (validSessionId) {
+      await historyClient.from("study_sessions").upsert({
+        id: sessionId,
+        user_id: userData.user.id,
+        title: eventType === "tutor_session" ? "Astra follow-up study session" : "Screen study session",
+        source: "screen_scan",
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "id" });
+      const latestUserMessage = [...messages].reverse().find((message) => message?.role === "user" && typeof message?.content === "string");
+      if (latestUserMessage) {
+        await historyClient.from("conversation_messages").insert({
+          session_id: sessionId,
+          user_id: userData.user.id,
+          role: "user",
+          content: latestUserMessage.content,
+          event_type: eventType,
+        });
+      }
+    }
 
     const { data: access, error: accessError } = await userClient.rpc("consume_ai_credit", {
       p_event_type: eventType,
@@ -69,6 +98,18 @@ Deno.serve(async (request) => {
     });
     const providerBody = await providerResponse.json().catch(() => ({}));
     if (!providerResponse.ok) return json({ error: "Astra AI is temporarily unavailable." }, 502);
+    if (validSessionId) {
+      const assistantContent = providerBody?.choices?.[0]?.message?.content;
+      if (typeof assistantContent === "string" && assistantContent.trim()) {
+        await historyClient.from("conversation_messages").insert({
+          session_id: sessionId,
+          user_id: userData.user.id,
+          role: "assistant",
+          content: assistantContent,
+          event_type: eventType,
+        });
+      }
+    }
     return json({ ...providerBody, creditsRemaining: access.credits });
   } catch (_error) {
     return json({ error: "Astra could not complete that study request." }, 500);

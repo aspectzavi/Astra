@@ -28,23 +28,26 @@ class NvidiaAiClient(
     private val httpClient: HttpClient,
     private val config: AppConfig
 ) {
-    suspend fun generateAnswer(rawOcrText: String): AppResult<AiAnswer> =
-        requestManaged(rawOcrText, "screen_question")
+    suspend fun generateAnswer(rawOcrText: String, sessionId: String? = null): AppResult<AiAnswer> =
+        requestManaged(rawOcrText, "screen_question", sessionId)
 
     suspend fun generateDocumentAnswer(prompt: String): AppResult<AiAnswer> =
         requestManaged(prompt, "pdf_question")
 
-    suspend fun generateQuizAnswer(pages: List<QuizPage>): AppResult<AiAnswer> {
+    suspend fun generateQuizAnswer(pages: List<QuizPage>, sessionId: String? = null): AppResult<AiAnswer> {
         val combined = pages.joinToString("\n\n") {
             "--- PAGE ${it.number} ---\n${PromptBuilder.sanitizeOcrText(it.text)}"
         }
-        return requestManaged(combined, "quiz_answer")
+        return requestManaged(combined, "quiz_answer", sessionId)
     }
 
     suspend fun listModels(): AppResult<List<String>> =
         AppResult.Success(listOf(config.nvidiaModel))
 
-    private suspend fun requestManaged(rawText: String, eventType: String): AppResult<AiAnswer> {
+    suspend fun generateFollowUp(question: String, studyContext: String, sessionId: String? = null): AppResult<AiAnswer> =
+        requestManaged("Study context:\n$studyContext\n\nStudent follow-up:\n$question", "tutor_session", sessionId)
+
+    private suspend fun requestManaged(rawText: String, eventType: String, sessionId: String? = null): AppResult<AiAnswer> {
         if (!SupabaseClientProvider.isConfigured) {
             return AppResult.Error("Astra is not connected to its study service yet.", isRetryable = false)
         }
@@ -58,7 +61,8 @@ class NvidiaAiClient(
             messages = listOf(
                 ChatMessage("system", PromptBuilder.buildSystemMessage().content),
                 ChatMessage("user", PromptBuilder.buildUserMessage(rawText).content)
-            )
+            ),
+            sessionId = sessionId
         )
 
         var attempt = 0

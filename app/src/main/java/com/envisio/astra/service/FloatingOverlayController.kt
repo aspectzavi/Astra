@@ -52,7 +52,8 @@ class FloatingOverlayController(
     private val onRetryClick: () -> Unit,
     private val onAddPage: () -> Unit,
     private val onAnswerQuiz: () -> Unit,
-    private val onSwitchQuizMode: () -> Unit
+    private val onSwitchQuizMode: () -> Unit,
+    private val onFollowUp: (String) -> Unit
 ) {
 
     private val windowManager: WindowManager =
@@ -254,7 +255,8 @@ class FloatingOverlayController(
                     onAddPage = { onAddPage() },
                     onAnswerQuiz = { onAnswerQuiz() },
                     onSwitchQuizMode = { onSwitchQuizMode() },
-                    onTogglePassThrough = { enablePassThrough() }
+                    onTogglePassThrough = { enablePassThrough() },
+                    onFollowUp = onFollowUp
                 )
             }
         }

@@ -8,7 +8,7 @@ import com.envisio.astra.domain.model.QuizPage
 class AnswerScreenTextUseCase(
     private val aiRepository: AiRepository
 ) {
-    suspend operator fun invoke(rawOcrText: String): AppResult<AiAnswer> {
+    suspend operator fun invoke(rawOcrText: String, sessionId: String? = null): AppResult<AiAnswer> {
         val trimmedText = rawOcrText.trim()
         if (trimmedText.isBlank()) {
             return AppResult.Error(
@@ -24,14 +24,19 @@ class AnswerScreenTextUseCase(
             )
         }
 
-        return aiRepository.answerScreenText(trimmedText)
+        return aiRepository.answerScreenText(trimmedText, sessionId)
     }
 
-    suspend fun answerQuiz(pages: List<QuizPage>): AppResult<AiAnswer> {
+    suspend fun answerQuiz(pages: List<QuizPage>, sessionId: String? = null): AppResult<AiAnswer> {
         if (pages.isEmpty()) return AppResult.Error("Capture at least one quiz page first.")
-        return aiRepository.answerQuiz(pages)
+        return aiRepository.answerQuiz(pages, sessionId)
     }
 
     suspend fun answerDocument(prompt: String): AppResult<AiAnswer> =
         aiRepository.answerDocument(prompt)
+
+    suspend fun answerFollowUp(question: String, studyContext: String, sessionId: String? = null): AppResult<AiAnswer> {
+        if (question.isBlank()) return AppResult.Error("Enter a follow-up question.", isRetryable = true)
+        return aiRepository.answerFollowUp(question.trim(), studyContext, sessionId)
+    }
 }
