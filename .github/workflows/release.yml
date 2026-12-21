@@ -33,7 +33,7 @@ jobs:
 
       - name: Build signed APK
         env:
-          ASTRA_KEYSTORE_PATH: astra-upload.jks
+          ASTRA_KEYSTORE_PATH: ../astra-upload.jks
           ASTRA_KEYSTORE_PASSWORD: ${{ secrets.ASTRA_KEYSTORE_PASSWORD }}
           ASTRA_KEY_ALIAS: ${{ secrets.ASTRA_KEY_ALIAS }}
           ASTRA_KEY_PASSWORD: ${{ secrets.ASTRA_KEY_PASSWORD }}
