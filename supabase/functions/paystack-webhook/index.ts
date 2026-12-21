@@ -16,16 +16,26 @@ Deno.serve(async (request) => {
     const expected = await signature(Deno.env.get("PAYSTACK_SECRET_KEY") ?? "", raw);
     if (!expected || request.headers.get("x-paystack-signature") !== expected) return json({ ok: false }, 401);
     const event = JSON.parse(raw);
-    if (event.event !== "charge.success") return json({ ok: true, ignored: true });
-
     const data = event.data ?? {};
     const metadata = data.metadata ?? {};
     const userId = String(metadata.user_id ?? "");
     const planCode = String(metadata.plan_code ?? "");
     const reference = String(data.reference ?? "");
-    if (!userId || !planCode || !reference) return json({ ok: false, message: "Invalid payment metadata" }, 400);
+    const eventName = String(event.event ?? "");
+    const failedEvent = eventName === "charge.failed" || eventName === "charge.cancelled" || eventName === "charge.abandoned";
+    if (!reference) return json({ ok: false, message: "Invalid payment reference" }, 400);
 
     const client = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    if (failedEvent) {
+      await client.from("payment_transactions").update({
+        status: eventName === "charge.cancelled" ? "cancelled" : "failed",
+        provider_message: String(data.gateway_response ?? data.message ?? eventName),
+        updated_at: new Date().toISOString(),
+      }).eq("provider", "paystack").eq("provider_reference", reference);
+      return json({ ok: true, recorded: true, status: "failed" });
+    }
+    if (eventName !== "charge.success") return json({ ok: true, ignored: true });
+    if (!userId || !planCode) return json({ ok: false, message: "Invalid payment metadata" }, 400);
     const { data: plan, error: planError } = await client.from("plans")
       .select("code,credits,duration_days,price_kes,active")
       .eq("code", planCode)
@@ -35,6 +45,16 @@ Deno.serve(async (request) => {
     if (planError || !plan || !Number.isFinite(paidAmountKes) || paidAmountKes !== Number(plan.price_kes)) {
       return json({ ok: false, message: "Invalid payment package or amount" }, 400);
     }
+    await client.from("payment_transactions").upsert({
+      user_id: userId,
+      provider: "paystack",
+      provider_reference: reference,
+      plan_code: planCode,
+      amount_kes: Number(plan.price_kes),
+      status: "success",
+      provider_message: String(data.gateway_response ?? "Payment successful"),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "provider,provider_reference" });
     const { data: existing } = await client.from("subscriptions").select("id").eq("provider", "paystack").eq("provider_reference", reference).maybeSingle();
     if (existing) return json({ ok: true, duplicate: true });
 

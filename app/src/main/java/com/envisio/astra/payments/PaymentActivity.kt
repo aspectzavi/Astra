@@ -36,6 +36,7 @@ import com.envisio.astra.presentation.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 class PaymentActivity : ComponentActivity() {
     private var phone by mutableStateOf("")
@@ -93,7 +94,14 @@ class PaymentActivity : ComponentActivity() {
                                     lifecycleScope.launch {
                                         val result = runCatching { withContext(Dispatchers.IO) { client.requestMpesaPrompt(PaymentRequest(email, phone, selectedPlan.priceKes.toDouble(), firstName.trim(), lastName.trim(), selectedPlan.code)) } }
                                         loading = false
-                                        message = result.fold({ response -> if (response.ok) response.display_text ?: "Check your phone and approve the prompt." else response.message ?: "Payment could not be started." }, { "Payment could not be started. Please try again." })
+                                        result.fold({ response ->
+                                            if (response.ok) {
+                                                message = response.display_text ?: "Prompt sent. Approve it on your phone."
+                                                response.reference?.let { reference -> monitorPayment(client, reference) }
+                                            } else {
+                                                message = response.message ?: "Payment could not be started."
+                                            }
+                                        }, { message = "Payment could not be started. Please try again." })
                                     }
                                 }
                             }, enabled = !loading, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
@@ -105,6 +113,28 @@ class PaymentActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun monitorPayment(client: PaystackPaymentClient, reference: String) {
+        lifecycleScope.launch {
+            repeat(12) {
+                delay(5_000)
+                val status = runCatching { withContext(Dispatchers.IO) { client.paymentStatus(reference) } }.getOrNull()
+                    ?: return@repeat
+                when (status.status.lowercase()) {
+                    "success" -> {
+                        message = "Payment successful. ${selectedPlan.credits} credits are being added to your account."
+                        return@launch
+                    }
+                    "failed", "cancelled" -> {
+                        message = "Payment ${status.status}. ${status.message.orEmpty()}"
+                        return@launch
+                    }
+                    else -> message = "Payment pending. Approve the prompt on your phone..."
+                }
+            }
+            message = "Payment is still pending. You can refresh your access shortly."
         }
     }
 

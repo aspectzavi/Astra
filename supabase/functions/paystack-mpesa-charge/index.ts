@@ -109,11 +109,24 @@ Deno.serve(async (request) => {
       }),
     });
     const result = await paystackResponse.json();
+    const reference = String(result.data?.reference ?? "");
+    if (reference) {
+      await adminClient.from("payment_transactions").upsert({
+        user_id: userData.user.id,
+        provider: "paystack",
+        provider_reference: reference,
+        plan_code: plan.code,
+        amount_kes: plan.price_kes,
+        status: result.status ? "pending" : "failed",
+        provider_message: String(result.message ?? ""),
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "provider,provider_reference" });
+    }
     return json({
       ok: Boolean(result.status),
       status: result.data?.status ?? result.status,
       message: result.message,
-      reference: result.data?.reference,
+      reference,
       display_text: result.data?.display_text,
     }, paystackResponse.ok ? 200 : 502);
   } catch (_) {

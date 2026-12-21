@@ -4,6 +4,7 @@ import com.envisio.astra.BuildConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.post
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -32,6 +33,14 @@ data class PaymentResponse(
     val display_text: String? = null
 )
 
+@Serializable
+data class PaymentStatusResponse(
+    val status: String = "pending",
+    val message: String? = null,
+    val amountKes: Int? = null,
+    val planCode: String? = null,
+)
+
 class PaystackPaymentClient(private val httpClient: HttpClient) {
     suspend fun requestMpesaPrompt(request: PaymentRequest): PaymentResponse {
         val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
@@ -43,6 +52,16 @@ class PaystackPaymentClient(private val httpClient: HttpClient) {
             header("apikey", BuildConfig.SUPABASE_KEY)
             header(HttpHeaders.Authorization, "Bearer $token")
             setBody(request)
+        }.body()
+    }
+
+    suspend fun paymentStatus(reference: String): PaymentStatusResponse {
+        val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+        val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull()
+            ?: error("Please sign in again before checking payment status.")
+        return httpClient.get("$baseUrl/functions/v1/paystack-payment-status?reference=$reference") {
+            header("apikey", BuildConfig.SUPABASE_KEY)
+            header(HttpHeaders.Authorization, "Bearer $token")
         }.body()
     }
 }
