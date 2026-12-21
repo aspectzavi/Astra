@@ -84,6 +84,25 @@ Deno.serve(async (request) => {
       return json({ error: reason, reason, credits: access?.credits ?? 0 }, 402);
     }
 
+    // Long-term context is opt-in: only rows explicitly saved to study_memory
+    // are included, and only a small recent set is sent to the provider.
+    const { data: savedMemories } = await historyClient
+      .from("study_memory")
+      .select("memory_type,content")
+      .eq("user_id", userData.user.id)
+      .order("updated_at", { ascending: false })
+      .limit(8);
+    const memoryContext = (savedMemories ?? [])
+      .filter((memory) => typeof memory.content === "string" && memory.content.trim())
+      .map((memory) => `[${memory.memory_type}] ${memory.content.trim()}`)
+      .join("\n");
+    const providerMessages = memoryContext
+      ? [
+          { role: "system", content: `Student-approved study memory. Use it only when relevant; do not mention this memory block unless asked:\n${memoryContext}` },
+          ...messages,
+        ]
+      : messages;
+
     const providerKey = Deno.env.get("NVIDIA_API_KEY");
     if (!providerKey) return json({ error: "Astra AI is not configured yet." }, 503);
     const providerResponse = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
@@ -91,7 +110,7 @@ Deno.serve(async (request) => {
       headers: { "Authorization": `Bearer ${providerKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: Deno.env.get("NVIDIA_MODEL") ?? "nvidia/nemotron-3.5-bolt-e4b",
-        messages,
+        messages: providerMessages,
         temperature: 0.2,
         max_tokens: 1024,
       }),
