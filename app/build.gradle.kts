@@ -21,13 +21,13 @@ val keystorePath = providers.environmentVariable("ASTRA_KEYSTORE_PATH")
 val keystorePassword = providers.environmentVariable("ASTRA_KEYSTORE_PASSWORD")
     .orElse(localProperties.getProperty("astra.keystore.password", ""))
     .get()
-val keyAlias = providers.environmentVariable("ASTRA_KEY_ALIAS")
+val releaseKeyAlias = providers.environmentVariable("ASTRA_KEY_ALIAS")
     .orElse(localProperties.getProperty("astra.key.alias", ""))
     .get()
-val keyPassword = providers.environmentVariable("ASTRA_KEY_PASSWORD")
+val releaseKeyPassword = providers.environmentVariable("ASTRA_KEY_PASSWORD")
     .orElse(localProperties.getProperty("astra.key.password", ""))
     .get()
-val hasReleaseSigning = listOf(keystorePath, keystorePassword, keyAlias, keyPassword).all { it.isNotBlank() }
+val hasReleaseSigning = listOf(keystorePath, keystorePassword, releaseKeyAlias, releaseKeyPassword).all { it.isNotBlank() }
 val supabaseUrl = providers.gradleProperty("supabase.url")
     .orElse(localProperties.getProperty("supabase.url", ""))
     .get()
@@ -57,8 +57,8 @@ android {
             if (hasReleaseSigning) {
                 storeFile = file(keystorePath)
                 storePassword = keystorePassword
-                this.keyAlias = keyAlias
-                this.keyPassword = keyPassword
+                this.keyAlias = releaseKeyAlias
+                this.keyPassword = releaseKeyPassword
             }
         }
     }
