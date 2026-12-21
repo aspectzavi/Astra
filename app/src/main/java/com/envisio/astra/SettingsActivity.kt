@@ -43,7 +43,7 @@ class SettingsActivity : ComponentActivity() {
             val scope = rememberCoroutineScope()
             ModalNavigationDrawer(
                 drawerState = drawer,
-                drawerContent = { AstraDrawerContent({ scope.launch { drawer.close() } }, { finish() }, { }, { startActivity(Intent(this, com.envisio.astra.payments.PaymentActivity::class.java)) }, { startActivity(Intent(this, ProfileActivity::class.java)) }, { startActivity(Intent(this, AboutActivity::class.java)) }, { finish() }) }
+                drawerContent = { AstraDrawerContent({ scope.launch { drawer.close() } }, { finish() }, { }, { startActivity(Intent(this, com.envisio.astra.payments.PaymentActivity::class.java)) }, { startActivity(Intent(this, ProfileActivity::class.java)) }, { startActivity(Intent(this, AboutActivity::class.java)) }, { finish() }, { startActivity(Intent(this, com.envisio.astra.history.HistoryActivity::class.java)) }) }
             ) {
               SettingsScreen(
                 state = state,

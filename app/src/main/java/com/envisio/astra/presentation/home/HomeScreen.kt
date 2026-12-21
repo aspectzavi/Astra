@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.QuestionAnswer
 import androidx.compose.material.icons.filled.School
@@ -116,7 +117,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenPayments: () -> Unit,
     onOpenProfile: () -> Unit,
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    onOpenHistory: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var isApiKeyVisible by remember { mutableStateOf(false) }
@@ -150,6 +152,13 @@ fun HomeScreen(
                         label = { Text("Study tools", color = TextPrimary, fontSize = 16.sp) },
                         selected = true,
                         onClick = { drawerScope.launch { drawerState.close() } },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Study history", color = TextPrimary, fontSize = 16.sp) },
+                        icon = { Icon(Icons.Default.History, contentDescription = null) },
+                        selected = false,
+                        onClick = { drawerScope.launch { drawerState.close() }; onOpenHistory() },
                         modifier = Modifier.padding(horizontal = 12.dp)
                     )
                     NavigationDrawerItem(

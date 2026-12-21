@@ -1,0 +1,141 @@
+package com.envisio.astra.history
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import com.envisio.astra.AboutActivity
+import com.envisio.astra.AssistantApplication
+import com.envisio.astra.ProfileActivity
+import com.envisio.astra.SettingsActivity
+import com.envisio.astra.core.util.AppResult
+import com.envisio.astra.presentation.navigation.AstraDrawerContent
+import com.envisio.astra.presentation.theme.*
+import kotlinx.coroutines.launch
+
+class HistoryActivity : ComponentActivity() {
+    private val sessions = mutableStateListOf<StudySessionSummary>()
+    private var selected by mutableStateOf<StudySessionSummary?>(null)
+    private val messages = mutableStateListOf<ConversationMessage>()
+    private var status by mutableStateOf("")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val client = (application as AssistantApplication).container.studyHistoryClient
+        loadSessions(client)
+        enableEdgeToEdge()
+        setContent {
+            AstraTheme {
+                val drawer = rememberDrawerState(DrawerValue.Closed)
+                val scope = rememberCoroutineScope()
+                ModalNavigationDrawer(
+                    drawerState = drawer,
+                    drawerContent = { AstraDrawerContent({ scope.launch { drawer.close() } }, { finish() },
+                        { startActivity(Intent(this, SettingsActivity::class.java)) }, { },
+                        { startActivity(Intent(this, ProfileActivity::class.java)) },
+                        { startActivity(Intent(this, AboutActivity::class.java)) }, { finish() },
+                        { }) }
+                ) {
+                    Surface(Modifier.fillMaxSize(), color = MatteBlack) {
+                        Column(Modifier.fillMaxSize().padding(20.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "Open menu", tint = TextPrimary) }
+                                IconButton(onClick = { loadSessions(client) }) { Icon(Icons.Default.Refresh, "Refresh history", tint = TextPrimary) }
+                            }
+                            Text("Study history", color = TextPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text("Review scans and save only the explanations you want Astra to remember.", color = TextSecondary)
+                            Spacer(Modifier.height(16.dp))
+                            if (status.isNotBlank()) Text(status, color = TextSecondary)
+                            if (selected == null) {
+                                if (sessions.isEmpty() && status.isBlank()) Text("No saved study sessions yet.", color = TextSecondary)
+                                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(sessions, key = { it.id }) { session ->
+                                        SessionCard(session, { openSession(client, session) }, { deleteSession(client, session) })
+                                    }
+                                }
+                            } else {
+                                TextButton(onClick = { selected = null; messages.clear() }) { Text("← All sessions", color = AccentPurple) }
+                                Text(selected?.title ?: "Study session", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
+                                Spacer(Modifier.height(8.dp))
+                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                                    messages.forEach { message ->
+                                        Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = MatteSurface), shape = RoundedCornerShape(12.dp)) {
+                                            Column(Modifier.padding(14.dp)) {
+                                                Text(if (message.role == "user") "You" else "Astra", color = AccentPurple, fontWeight = FontWeight.Bold)
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(message.content, color = TextPrimary)
+                                                if (message.role == "assistant") TextButton(onClick = { rememberMessage(client, message) }) { Text("Remember this", color = AccentPurple) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadSessions(client: StudyHistoryClient) = lifecycleScope.launch {
+        status = "Loading history…"
+        when (val result = client.sessions()) {
+            is AppResult.Success -> { sessions.clear(); sessions.addAll(result.data); status = "" }
+            is AppResult.Error -> status = result.message
+        }
+    }
+
+    private fun openSession(client: StudyHistoryClient, session: StudySessionSummary) = lifecycleScope.launch {
+        status = "Loading session…"
+        when (val result = client.messages(session.id)) {
+            is AppResult.Success -> { messages.clear(); messages.addAll(result.data); selected = session; status = "" }
+            is AppResult.Error -> status = result.message
+        }
+    }
+
+    private fun rememberMessage(client: StudyHistoryClient, message: ConversationMessage) = lifecycleScope.launch {
+        val sessionId = selected?.id ?: return@launch
+        status = when (client.remember(sessionId, message.content)) {
+            is AppResult.Success -> "Saved to Astra memory."
+            is AppResult.Error -> "Could not save memory."
+        }
+    }
+
+    private fun deleteSession(client: StudyHistoryClient, session: StudySessionSummary) = lifecycleScope.launch {
+        when (client.deleteSession(session.id)) {
+            is AppResult.Success -> { sessions.remove(session); status = "Session deleted." }
+            is AppResult.Error -> status = "Could not delete session."
+        }
+    }
+
+    @Composable
+    private fun SessionCard(session: StudySessionSummary, onOpen: () -> Unit, onDelete: () -> Unit) {
+        Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MatteSurface), shape = RoundedCornerShape(14.dp)) {
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text(session.title, color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text(session.source.replace('_', ' '), color = TextSecondary)
+                    Text(session.updatedAt.replace('T', ' ').take(16), color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                }
+                IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Delete session", tint = TextSecondary) }
+            }
+        }
+    }
+}

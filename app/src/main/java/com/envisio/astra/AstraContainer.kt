@@ -15,6 +15,7 @@ import com.envisio.astra.pdf.StudyImageProcessor
 import com.envisio.astra.payments.PaystackPaymentClient
 import com.envisio.astra.core.update.UpdateChecker
 import com.envisio.astra.billing.AccessClient
+import com.envisio.astra.history.StudyHistoryClient
 import io.ktor.client.HttpClient
 
 class AstraContainer(private val context: Context) {
@@ -69,5 +70,9 @@ class AstraContainer(private val context: Context) {
 
     val accessClient: AccessClient by lazy {
         AccessClient(httpClient)
+    }
+
+    val studyHistoryClient: StudyHistoryClient by lazy {
+        StudyHistoryClient(httpClient)
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
@@ -31,7 +32,8 @@ fun AstraDrawerContent(
     onOpenPayments: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenAbout: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onOpenHistory: () -> Unit = {}
 ) {
     ModalDrawerSheet(drawerContainerColor = MatteSurface) {
         Spacer(Modifier.height(36.dp))
@@ -39,6 +41,7 @@ fun AstraDrawerContent(
         Text("Your study assistant", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         Spacer(Modifier.height(24.dp))
         DrawerItem("Study tools", Icons.Default.School, onClose, onOpenStudy)
+        DrawerItem("Study history", Icons.Default.History, onClose, onOpenHistory)
         DrawerItem("Settings & permissions", Icons.Default.Settings, onClose, onOpenSettings)
         DrawerItem("Payments", Icons.Default.Payment, onClose, onOpenPayments)
         DrawerItem("Profile & account", Icons.Default.AccountCircle, onClose, onOpenProfile)

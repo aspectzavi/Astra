@@ -67,7 +67,8 @@ class PaymentActivity : ComponentActivity() {
                     drawerContent = { AstraDrawerContent({ scope.launch { drawer.close() } }, { finish() },
                         { startActivity(Intent(this, SettingsActivity::class.java)) }, { },
                         { startActivity(Intent(this, ProfileActivity::class.java).putExtra(ProfileActivity.EXTRA_EMAIL, email)) },
-                        { startActivity(Intent(this, AboutActivity::class.java)) }, { finish() }) }
+                        { startActivity(Intent(this, AboutActivity::class.java)) }, { finish() },
+                        { startActivity(Intent(this, com.envisio.astra.history.HistoryActivity::class.java)) }) }
                 ) {
                     Surface(Modifier.fillMaxSize(), color = MatteBlack) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(20.dp)) {

@@ -27,7 +27,7 @@ class ProfileActivity : ComponentActivity() {
         setContent {
             val drawer = rememberDrawerState(DrawerValue.Closed); val scope = rememberCoroutineScope()
             AstraTheme {
-                ModalNavigationDrawer(drawerState = drawer, drawerContent = { AstraDrawerContent({ scope.launch { drawer.close() } }, { finish() }, { startActivity(Intent(this, SettingsActivity::class.java)) }, { startActivity(Intent(this, com.envisio.astra.payments.PaymentActivity::class.java).putExtra("email", email)) }, { }, { startActivity(Intent(this, AboutActivity::class.java)) }, { finish() }) }) {
+                ModalNavigationDrawer(drawerState = drawer, drawerContent = { AstraDrawerContent({ scope.launch { drawer.close() } }, { finish() }, { startActivity(Intent(this, SettingsActivity::class.java)) }, { startActivity(Intent(this, com.envisio.astra.payments.PaymentActivity::class.java).putExtra("email", email)) }, { }, { startActivity(Intent(this, AboutActivity::class.java)) }, { finish() }, { startActivity(Intent(this, com.envisio.astra.history.HistoryActivity::class.java)) }) }) {
                     Column(Modifier.fillMaxSize().padding(20.dp)) {
                         IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "Open menu", tint = TextPrimary) }
                         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MatteSurface), shape = RoundedCornerShape(18.dp)) {

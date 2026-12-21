@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
                         startActivity(Intent(this, ProfileActivity::class.java).putExtra(ProfileActivity.EXTRA_EMAIL, authState.email))
                     }
                     ,onOpenAbout = { startActivity(Intent(this, AboutActivity::class.java)) }
+                    ,onOpenHistory = { startActivity(Intent(this, com.envisio.astra.history.HistoryActivity::class.java)) }
                 )
             } else {
                 AuthScreen(

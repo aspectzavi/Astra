@@ -26,7 +26,7 @@ class AboutActivity : ComponentActivity() {
         setContent {
             val drawer = rememberDrawerState(DrawerValue.Closed); val scope = rememberCoroutineScope()
             AstraTheme {
-                ModalNavigationDrawer(drawerState = drawer, drawerContent = { AstraDrawerContent({ scope.launch { drawer.close() } }, { finish() }, { startActivity(Intent(this, SettingsActivity::class.java)) }, { startActivity(Intent(this, com.envisio.astra.payments.PaymentActivity::class.java)) }, { startActivity(Intent(this, ProfileActivity::class.java)) }, { }, { finish() }) }) {
+                ModalNavigationDrawer(drawerState = drawer, drawerContent = { AstraDrawerContent({ scope.launch { drawer.close() } }, { finish() }, { startActivity(Intent(this, SettingsActivity::class.java)) }, { startActivity(Intent(this, com.envisio.astra.payments.PaymentActivity::class.java)) }, { startActivity(Intent(this, ProfileActivity::class.java)) }, { }, { finish() }, { startActivity(Intent(this, com.envisio.astra.history.HistoryActivity::class.java)) }) }) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MatteBlack) {
                       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
                         IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "Open menu", tint = TextPrimary) }
