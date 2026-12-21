@@ -31,12 +31,22 @@ jobs:
           test -n "$ASTRA_KEYSTORE_BASE64" || (echo "Missing ASTRA_KEYSTORE_BASE64 secret" && exit 1)
           echo "$ASTRA_KEYSTORE_BASE64" | base64 --decode > astra-upload.jks
 
+      - name: Validate release signing configuration
+        env:
+          ASTRA_KEYSTORE_PASSWORD: ${{ secrets.ASTRA_KEYSTORE_PASSWORD }}
+          ASTRA_KEY_ALIAS: ${{ secrets.ASTRA_KEY_ALIAS }}
+          ASTRA_KEY_PASSWORD: ${{ secrets.ASTRA_KEY_PASSWORD || secrets.ASTRA_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$ASTRA_KEYSTORE_PASSWORD" || (echo "Missing ASTRA_KEYSTORE_PASSWORD secret" && exit 1)
+          test -n "$ASTRA_KEY_ALIAS" || (echo "Missing ASTRA_KEY_ALIAS secret" && exit 1)
+          test -n "$ASTRA_KEY_PASSWORD" || (echo "Missing ASTRA_KEY_PASSWORD secret" && exit 1)
+
       - name: Build signed APK
         env:
           ASTRA_KEYSTORE_PATH: ../astra-upload.jks
           ASTRA_KEYSTORE_PASSWORD: ${{ secrets.ASTRA_KEYSTORE_PASSWORD }}
           ASTRA_KEY_ALIAS: ${{ secrets.ASTRA_KEY_ALIAS }}
-          ASTRA_KEY_PASSWORD: ${{ secrets.ASTRA_KEY_PASSWORD }}
+          ASTRA_KEY_PASSWORD: ${{ secrets.ASTRA_KEY_PASSWORD || secrets.ASTRA_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
