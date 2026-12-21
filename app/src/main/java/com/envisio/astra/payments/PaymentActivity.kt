@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableStateListOf
 
 class PaymentActivity : ComponentActivity() {
     private var phone by mutableStateOf("")
@@ -45,6 +47,8 @@ class PaymentActivity : ComponentActivity() {
     private var selectedPlan by mutableStateOf(AstraPlans.all[1])
     private var message by mutableStateOf("")
     private var loading by mutableStateOf(false)
+    private val paymentHistory = mutableStateListOf<PaymentTransaction>()
+    private var historyLoading by mutableStateOf(false)
 
     private val fieldColors @Composable get() = OutlinedTextFieldDefaults.colors(
         focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary,
@@ -59,6 +63,7 @@ class PaymentActivity : ComponentActivity() {
         enableEdgeToEdge()
         val email = intent.getStringExtra(EXTRA_EMAIL).orEmpty()
         val client = (application as AssistantApplication).container.paystackPaymentClient
+        loadPaymentHistory(client)
         setContent {
             AstraTheme {
                 val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -73,7 +78,10 @@ class PaymentActivity : ComponentActivity() {
                 ) {
                     Surface(Modifier.fillMaxSize(), color = MatteBlack) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(20.dp)) {
-                            IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "Open menu", tint = TextPrimary) }
+                            Row {
+                                IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Default.Menu, "Open menu", tint = TextPrimary) }
+                                IconButton(onClick = { loadPaymentHistory(client) }) { Icon(Icons.Default.Refresh, "Refresh payments", tint = TextPrimary) }
+                            }
                             Text("Astra packages", color = TextPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             Text("Choose a study package. Every new account starts with 10 free credits.", color = TextSecondary)
                             Spacer(Modifier.height(16.dp))
@@ -108,6 +116,19 @@ class PaymentActivity : ComponentActivity() {
                                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Pay KES ${selectedPlan.priceKes} and get ${selectedPlan.credits} credits")
                             }
                             if (message.isNotBlank()) { Spacer(Modifier.height(12.dp)); Text(message, color = TextSecondary) }
+                            Spacer(Modifier.height(22.dp))
+                            Text("My payments", color = TextPrimary, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            if (historyLoading) {
+                                Text("Loading payment history...", color = TextSecondary)
+                            } else if (paymentHistory.isEmpty()) {
+                                Text("Your payment history will appear here.", color = TextSecondary)
+                            } else {
+                                paymentHistory.forEach { transaction ->
+                                    PaymentHistoryCard(transaction)
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            }
                             Spacer(Modifier.height(24.dp))
                         }
                     }
@@ -125,6 +146,7 @@ class PaymentActivity : ComponentActivity() {
                 when (status.status.lowercase()) {
                     "success" -> {
                         message = "Payment successful. ${selectedPlan.credits} credits are being added to your account."
+                        loadPaymentHistory(client)
                         return@launch
                     }
                     "failed", "cancelled" -> {
@@ -135,6 +157,40 @@ class PaymentActivity : ComponentActivity() {
                 }
             }
             message = "Payment is still pending. You can refresh your access shortly."
+        }
+    }
+
+    private fun loadPaymentHistory(client: PaystackPaymentClient) {
+        if (historyLoading) return
+        lifecycleScope.launch {
+            historyLoading = true
+            runCatching { withContext(Dispatchers.IO) { client.transactions() } }
+                .onSuccess { paymentHistory.apply { clear(); addAll(it) } }
+            historyLoading = false
+        }
+    }
+
+    @Composable
+    private fun PaymentHistoryCard(transaction: PaymentTransaction) {
+        val statusColor = when (transaction.status.lowercase()) {
+            "success" -> AccentPurple
+            "failed", "cancelled" -> MaterialTheme.colorScheme.error
+            else -> TextSecondary
+        }
+        Surface(
+            Modifier.fillMaxWidth(),
+            color = MatteSurface,
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(transaction.planCode.replace('_', ' ').replaceFirstChar { it.uppercase() }, color = TextPrimary, fontWeight = FontWeight.Bold)
+                    Text(transaction.status.replace('_', ' ').uppercase(), color = statusColor, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text("KES ${transaction.amountKes} • ${transaction.createdAt.replace('T', ' ').take(16)}", color = TextSecondary, fontSize = 12.sp)
+                Text("Ref: ${transaction.providerReference}", color = TextSecondary, fontSize = 11.sp)
+            }
         }
     }
 

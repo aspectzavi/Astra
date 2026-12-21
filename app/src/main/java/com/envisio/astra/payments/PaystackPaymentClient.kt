@@ -11,6 +11,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import com.envisio.astra.auth.SupabaseClientProvider
 import io.github.jan.supabase.auth.auth
 
@@ -41,6 +42,17 @@ data class PaymentStatusResponse(
     val planCode: String? = null,
 )
 
+@Serializable
+data class PaymentTransaction(
+    val id: String,
+    @SerialName("provider_reference") val providerReference: String,
+    @SerialName("plan_code") val planCode: String,
+    @SerialName("amount_kes") val amountKes: Int,
+    val status: String,
+    @SerialName("provider_message") val providerMessage: String? = null,
+    @SerialName("created_at") val createdAt: String = "",
+)
+
 class PaystackPaymentClient(private val httpClient: HttpClient) {
     suspend fun requestMpesaPrompt(request: PaymentRequest): PaymentResponse {
         val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
@@ -60,6 +72,16 @@ class PaystackPaymentClient(private val httpClient: HttpClient) {
         val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull()
             ?: error("Please sign in again before checking payment status.")
         return httpClient.get("$baseUrl/functions/v1/paystack-payment-status?reference=$reference") {
+            header("apikey", BuildConfig.SUPABASE_KEY)
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }.body()
+    }
+
+    suspend fun transactions(): List<PaymentTransaction> {
+        val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+        val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull()
+            ?: error("Please sign in again before loading payment history.")
+        return httpClient.get("$baseUrl/rest/v1/payment_transactions?select=id,provider_reference,plan_code,amount_kes,status,provider_message,created_at&order=created_at.desc&limit=20") {
             header("apikey", BuildConfig.SUPABASE_KEY)
             header(HttpHeaders.Authorization, "Bearer $token")
         }.body()
