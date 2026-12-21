@@ -42,6 +42,6 @@ class UpdateChecker(private val httpClient: HttpClient) {
             (manifest.minSupportedVersionCode > 0 && currentVersionCode < manifest.minSupportedVersionCode)
 
     companion object {
-        const val MANIFEST_URL = "https://envisio.co.ke/astra/update.json"
+        const val MANIFEST_URL = "https://raw.githubusercontent.com/aspectzavi/Astra/main/website/astra/update.json"
     }
 }

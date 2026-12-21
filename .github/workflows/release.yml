@@ -54,3 +54,36 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" "astra-${{ steps.version.outputs.name }}.apk" \
             --title "Astra ${{ steps.version.outputs.name }}" \
             --generate-notes
+
+      - name: Update public release manifest
+        shell: bash
+        run: |
+          VERSION_CODE=$(grep '^versionCode=' version.properties | cut -d= -f2)
+          VERSION_NAME=$(grep '^versionName=' version.properties | cut -d= -f2)
+          APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/astra-${VERSION_NAME}.apk"
+          RELEASE_DATE=$(date -u +%F)
+          jq \
+            --argjson versionCode "$VERSION_CODE" \
+            --arg versionName "$VERSION_NAME" \
+            --arg apkUrl "$APK_URL" \
+            --arg publishedAt "$RELEASE_DATE" \
+            '.versionCode = $versionCode
+            | .versionName = $versionName
+            | .apkUrl = $apkUrl
+            | .notes = ("Astra " + $versionName + " release.")
+            | .minSupportedVersionCode = (.minSupportedVersionCode // 1)
+            | .releasePageUrl = "https://github.com/aspectzavi/Astra/releases"
+            | .releases = ([{
+                versionCode: $versionCode,
+                versionName: $versionName,
+                apkUrl: $apkUrl,
+                notes: ("Astra " + $versionName + " release."),
+                publishedAt: $publishedAt
+              }] + (.releases // [] | map(select(.versionCode != $versionCode))))' \
+            website/astra/update.json > website/astra/update.json.tmp
+          mv website/astra/update.json.tmp website/astra/update.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add website/astra/update.json
+          git commit -m "Update Astra release manifest ${VERSION_NAME}" || exit 0
+          git push origin HEAD:main
