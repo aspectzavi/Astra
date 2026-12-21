@@ -34,6 +34,14 @@ data class ConversationMessage(
     @SerialName("created_at") val createdAt: String = ""
 )
 
+@Serializable
+data class ScanPage(
+    val id: String,
+    @SerialName("page_number") val pageNumber: Int,
+    @SerialName("ocr_text") val ocrText: String,
+    @SerialName("content_hash") val contentHash: String = "",
+)
+
 class StudyHistoryClient(private val httpClient: HttpClient) {
     private suspend fun token(): String = SupabaseClientProvider.client.auth.currentAccessTokenOrNull()
         ?: error("Please sign in again.")
@@ -59,6 +67,16 @@ class StudyHistoryClient(private val httpClient: HttpClient) {
         if (response.status.value !in 200..299) error("Could not load this session.")
         AppResult.Success(response.body<List<ConversationMessage>>())
     }.getOrElse { AppResult.Error("Could not load this session.", it, true) }
+
+    suspend fun pages(sessionId: String): AppResult<List<ScanPage>> = runCatching {
+        val bearer = token()
+        val response = httpClient.get(base("scan_pages?select=id,page_number,ocr_text,content_hash&session_id=eq.$sessionId&order=page_number.asc")) {
+            header("apikey", BuildConfig.SUPABASE_KEY)
+            header(HttpHeaders.Authorization, "Bearer $bearer")
+        }
+        if (response.status.value !in 200..299) error("Could not load captured pages.")
+        AppResult.Success(response.body<List<ScanPage>>())
+    }.getOrElse { AppResult.Error("Could not load captured pages.", it, true) }
 
     suspend fun remember(sessionId: String, content: String): AppResult<Unit> = runCatching {
         val bearer = token()

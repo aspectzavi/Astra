@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -34,7 +35,9 @@ class HistoryActivity : ComponentActivity() {
     private val sessions = mutableStateListOf<StudySessionSummary>()
     private var selected by mutableStateOf<StudySessionSummary?>(null)
     private val messages = mutableStateListOf<ConversationMessage>()
+    private val pages = mutableStateListOf<ScanPage>()
     private var status by mutableStateOf("")
+    private var searchQuery by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,11 +65,40 @@ class HistoryActivity : ComponentActivity() {
                             Text("Study history", color = TextPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             Text("Review scans and save only the explanations you want Astra to remember.", color = TextSecondary)
                             Spacer(Modifier.height(16.dp))
+                            if (selected == null) {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    label = { Text("Search history") },
+                                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary,
+                                        focusedBorderColor = AccentPurple,
+                                        unfocusedBorderColor = TextSecondary,
+                                        focusedLabelColor = AccentPurple,
+                                        unfocusedLabelColor = TextSecondary,
+                                        cursorColor = AccentPurple,
+                                        focusedLeadingIconColor = AccentPurple,
+                                        unfocusedLeadingIconColor = TextSecondary,
+                                    ),
+                                )
+                                Spacer(Modifier.height(10.dp))
+                            }
                             if (status.isNotBlank()) Text(status, color = TextSecondary)
                             if (selected == null) {
-                                if (sessions.isEmpty() && status.isBlank()) Text("No saved study sessions yet.", color = TextSecondary)
+                                val visibleSessions = sessions.filter { session ->
+                                    val query = searchQuery.trim()
+                                    query.isBlank() || session.title.contains(query, true) || session.source.contains(query, true)
+                                }
+                                if (visibleSessions.isEmpty() && status.isBlank()) Text(
+                                    if (sessions.isEmpty()) "No saved study sessions yet." else "No sessions match your search.",
+                                    color = TextSecondary,
+                                )
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(sessions, key = { it.id }) { session ->
+                                    items(visibleSessions, key = { it.id }) { session ->
                                         SessionCard(session, { openSession(client, session) }, { deleteSession(client, session) })
                                     }
                                 }
@@ -75,6 +107,20 @@ class HistoryActivity : ComponentActivity() {
                                 Text(selected?.title ?: "Study session", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
                                 Spacer(Modifier.height(8.dp))
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                                    if (pages.isNotEmpty()) {
+                                        Text("Captured pages", color = AccentPurple, fontWeight = FontWeight.Bold)
+                                        pages.forEach { page ->
+                                            Card(Modifier.fillMaxWidth().padding(bottom = 8.dp), colors = CardDefaults.cardColors(containerColor = MatteSurface), shape = RoundedCornerShape(10.dp)) {
+                                                Column(Modifier.padding(12.dp)) {
+                                                    Text("Page ${page.pageNumber}", color = TextPrimary, fontWeight = FontWeight.Bold)
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(page.ocrText, color = TextSecondary)
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.height(8.dp))
+                                    }
+                                    Text("Conversation", color = AccentPurple, fontWeight = FontWeight.Bold)
                                     messages.forEach { message ->
                                         Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = MatteSurface), shape = RoundedCornerShape(12.dp)) {
                                             Column(Modifier.padding(14.dp)) {
@@ -104,9 +150,17 @@ class HistoryActivity : ComponentActivity() {
 
     private fun openSession(client: StudyHistoryClient, session: StudySessionSummary) = lifecycleScope.launch {
         status = "Loading session…"
-        when (val result = client.messages(session.id)) {
-            is AppResult.Success -> { messages.clear(); messages.addAll(result.data); selected = session; status = "" }
-            is AppResult.Error -> status = result.message
+        val messageResult = client.messages(session.id)
+        val pageResult = client.pages(session.id)
+        if (messageResult is AppResult.Success) {
+            messages.clear()
+            messages.addAll(messageResult.data)
+            pages.clear()
+            if (pageResult is AppResult.Success) pages.addAll(pageResult.data)
+            selected = session
+            status = if (pageResult is AppResult.Error) "Conversation loaded; captured pages unavailable." else ""
+        } else if (messageResult is AppResult.Error) {
+            status = messageResult.message
         }
     }
 
