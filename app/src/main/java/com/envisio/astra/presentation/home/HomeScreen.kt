@@ -96,9 +96,6 @@ fun HomeScreen(
     onStopAssistant: () -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
-    onUpdateApiKey: (String) -> Unit,
-    onLoadModels: () -> Unit,
-    onSelectModel: (String) -> Unit,
     onSelectOcrLanguage: (String) -> Unit,
     onSelectQuizCaptureMode: (QuizCaptureMode) -> Unit,
     onRequestAccessibilityPermission: () -> Unit,
@@ -121,8 +118,6 @@ fun HomeScreen(
     onOpenHistory: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    var isApiKeyVisible by remember { mutableStateOf(false) }
-    var isModelMenuExpanded by remember { mutableStateOf(false) }
     var isLanguageMenuExpanded by remember { mutableStateOf(false) }
     var isQuizModeMenuExpanded by remember { mutableStateOf(false) }
     val drawerState = androidx.compose.material3.rememberDrawerState(DrawerValue.Closed)
@@ -547,65 +542,6 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, BorderGray, RoundedCornerShape(16.dp)),
-                    colors = CardDefaults.cardColors(containerColor = MatteSurface),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("NVIDIA model", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            "Load the models available to your NVIDIA API key and choose which one Astra uses.",
-                            color = TextSecondary, fontSize = 12.sp, lineHeight = 16.sp
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                OutlinedButton(
-                                    onClick = { isModelMenuExpanded = true },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    enabled = uiState.availableModels.isNotEmpty()
-                                ) {
-                                    Text(
-                                        uiState.selectedModel.ifBlank { "Load models first" },
-                                        color = TextPrimary,
-                                        fontSize = 12.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = isModelMenuExpanded,
-                                    onDismissRequest = { isModelMenuExpanded = false }
-                                ) {
-                                    uiState.availableModels.forEach { model ->
-                                        DropdownMenuItem(
-                                            text = { Text(model, fontSize = 12.sp) },
-                                            onClick = {
-                                                onSelectModel(model)
-                                                isModelMenuExpanded = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            OutlinedButton(
-                                onClick = onLoadModels,
-                                enabled = uiState.isApiKeyConfigured && !uiState.isLoadingModels
-                            ) {
-                                if (uiState.isLoadingModels) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Text("Load", fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Card(
@@ -914,17 +850,12 @@ fun SettingsScreen(
     onStopAssistant: () -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
-    onUpdateApiKey: (String) -> Unit,
-    onLoadModels: () -> Unit,
-    onSelectModel: (String) -> Unit,
     onSelectOcrLanguage: (String) -> Unit,
     onSelectQuizCaptureMode: (QuizCaptureMode) -> Unit,
     onRequestAccessibilityPermission: () -> Unit,
     onClearError: () -> Unit,
     onOpenDrawer: () -> Unit
 ) {
-    var apiKeyVisible by remember { mutableStateOf(false) }
-    var modelMenu by remember { mutableStateOf(false) }
     var languageMenu by remember { mutableStateOf(false) }
     var quizMenu by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
