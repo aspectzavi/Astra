@@ -73,6 +73,45 @@ class StudyHistoryClient(private val httpClient: HttpClient) {
         AppResult.Success(Unit)
     }.getOrElse { AppResult.Error("Could not save this memory.", it, true) }
 
+    suspend fun saveScanPage(
+        sessionId: String,
+        pageNumber: Int,
+        text: String,
+        contentHash: String,
+    ): AppResult<Unit> = runCatching {
+        val bearer = token()
+        val userId = SupabaseClientProvider.client.auth.currentUserOrNull()?.id
+            ?: error("Please sign in again.")
+        val sessionResponse = httpClient.post(base("study_sessions?on_conflict=id")) {
+            contentType(ContentType.Application.Json)
+            header("apikey", BuildConfig.SUPABASE_KEY)
+            header(HttpHeaders.Authorization, "Bearer $bearer")
+            header("Prefer", "resolution=merge-duplicates,return=minimal")
+            setBody(mapOf(
+                "id" to sessionId,
+                "user_id" to userId,
+                "title" to "Screen study session",
+                "source" to "screen_scan",
+            ))
+        }
+        if (sessionResponse.status.value !in 200..299) error("Could not save study session.")
+
+        val pageResponse = httpClient.post(base("scan_pages?on_conflict=session_id,page_number")) {
+            contentType(ContentType.Application.Json)
+            header("apikey", BuildConfig.SUPABASE_KEY)
+            header(HttpHeaders.Authorization, "Bearer $bearer")
+            header("Prefer", "resolution=merge-duplicates,return=minimal")
+            setBody(mapOf(
+                "session_id" to sessionId,
+                "page_number" to pageNumber,
+                "ocr_text" to text,
+                "content_hash" to contentHash,
+            ))
+        }
+        if (pageResponse.status.value !in 200..299) error("Could not save captured page.")
+        AppResult.Success(Unit)
+    }.getOrElse { AppResult.Error("Could not save captured page.", it, true) }
+
     suspend fun deleteSession(sessionId: String): AppResult<Unit> = runCatching {
         val bearer = token()
         val response = httpClient.delete(base("study_sessions?id=eq.$sessionId")) {

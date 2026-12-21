@@ -33,6 +33,7 @@ class FloatingWidgetService : Service() {
     private lateinit var captureProcessor: ScreenCaptureProcessor
     private lateinit var ocrProcessor: TextRecognitionProcessor
     private lateinit var answerScreenTextUseCase: AnswerScreenTextUseCase
+    private lateinit var studyHistoryClient: com.envisio.astra.history.StudyHistoryClient
     private lateinit var overlayController: FloatingOverlayController
     private lateinit var quizSessionManager: QuizSessionManager
 
@@ -48,6 +49,7 @@ class FloatingWidgetService : Service() {
         captureProcessor = container.screenCaptureProcessor
         ocrProcessor = container.ocrProcessor
         answerScreenTextUseCase = container.answerScreenTextUseCase
+        studyHistoryClient = container.studyHistoryClient
         quizSessionManager = QuizSessionManager(container.appConfig.quizCaptureMode)
 
         overlayController = FloatingOverlayController(
@@ -229,6 +231,18 @@ class FloatingWidgetService : Service() {
 
                 val added = quizSessionManager.addPage(ocrResult.fullText)
                 lastExtractedText = quizSessionManager.session.combinedText
+
+                if (added) {
+                    val page = quizSessionManager.session.pages.last()
+                    serviceScope.launch(Dispatchers.IO) {
+                        studyHistoryClient.saveScanPage(
+                            sessionId = quizSessionManager.session.id,
+                            pageNumber = page.number,
+                            text = page.text,
+                            contentHash = page.contentHash,
+                        )
+                    }
+                }
 
                 if (!answerImmediately) {
                     if (!added) {
