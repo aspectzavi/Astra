@@ -25,7 +25,11 @@ async function callAdmin(path = "", options = {}) {
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
   });
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error || "Admin request failed.");
+  if (!response.ok) {
+    const error = new Error(body.error || "Admin request failed.");
+    error.status = response.status;
+    throw error;
+  }
   return body;
 }
 
@@ -71,7 +75,14 @@ async function loadDashboard() {
     renderPayments(data.transactions || []);
     renderAudit(data.auditLogs || []);
     return true;
-  } catch (error) { $("dashboard-error").textContent = error.message; return false; }
+  } catch (error) {
+    $("dashboard-error").textContent = error.status === 403
+      ? "Your account signed in, but it is not linked to an active Astra admin profile. Ask the owner to run the admin SQL check."
+      : error.status === 401
+        ? "Your admin session was rejected. Sign out, refresh, and sign in again."
+        : error.message || "The admin dashboard could not load.";
+    return false;
+  }
 }
 
 $("login-form").addEventListener("submit", async (event) => {
@@ -82,7 +93,11 @@ $("login-form").addEventListener("submit", async (event) => {
   button.disabled = true;
   try {
     const { error } = await supabase.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
-    if (error) throw new Error("Invalid email or password.");
+    if (error) {
+      const message = String(error.message || "").toLowerCase();
+      if (message.includes("confirm")) throw new Error("Confirm your email before signing in, then try again.");
+      throw new Error("Invalid email or password.");
+    }
     const { data: { user } } = await supabase.auth.getUser();
     $("admin-email").textContent = user?.email || "";
     showDashboard(true);
@@ -90,7 +105,7 @@ $("login-form").addEventListener("submit", async (event) => {
     if (!loaded) {
       await supabase.auth.signOut();
       showDashboard(false);
-      throw new Error("This account is not an active Astra admin.");
+      throw new Error("Signed in, but this account is not an active Astra admin. Check that profiles.id matches the Auth user ID, and role is admin with status active.");
     }
     $("login-status").textContent = "";
   } catch (error) {

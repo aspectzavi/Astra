@@ -7,10 +7,35 @@ This is a separate static admin dashboard for user counts, verification status, 
 1. Run `supabase/migrations/001_admin_billing_and_usage.sql` in the Supabase SQL Editor.
 2. Deploy `supabase/functions/admin-dashboard/index.ts` as the `admin-dashboard` Edge Function.
 3. Confirm the publishable key in `app.js` matches the project. Never put a secret/service-role key in this folder.
-4. Promote the first administrator from the Supabase SQL Editor:
+4. Verify and promote the first administrator from the Supabase SQL Editor. First run this check, replacing the email:
 
    ```sql
-   update public.profiles set role = 'admin' where email = 'your-admin-email@example.com';
+   select u.id as auth_user_id, u.email, u.email_confirmed_at,
+          p.id as profile_id, p.role, p.status
+   from auth.users u
+   left join public.profiles p on p.id = u.id
+   where lower(u.email) = lower('your-admin-email@example.com');
+   ```
+
+   The `auth_user_id` and `profile_id` must be identical, the email confirmation must be non-null, and the role/status must be `admin`/`active`. If the profile exists with the correct ID, promote it with:
+
+   ```sql
+   update public.profiles p
+   set role = 'admin', status = 'active', updated_at = now()
+   from auth.users u
+   where p.id = u.id and lower(u.email) = lower('your-admin-email@example.com');
+   ```
+
+   If the check returns no `profile_id`, repair the profile link with:
+
+   ```sql
+   insert into public.profiles (id, email, email_verified_at, role, status)
+   select id, email, email_confirmed_at, 'admin', 'active'
+   from auth.users
+   where lower(email) = lower('your-admin-email@example.com')
+   on conflict (id) do update set
+     role = 'admin', status = 'active', email = excluded.email,
+     email_verified_at = excluded.email_verified_at, updated_at = now();
    ```
 
 5. Push the repository to GitHub. The `Deploy Astra Admin Panel` workflow publishes this folder automatically through GitHub Pages.
