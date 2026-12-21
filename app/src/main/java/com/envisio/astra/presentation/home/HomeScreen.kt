@@ -150,6 +150,7 @@ fun HomeScreen(
                     Spacer(Modifier.height(24.dp))
                     NavigationDrawerItem(
                         label = { Text("Study tools", color = TextPrimary, fontSize = 16.sp) },
+                        icon = { Icon(Icons.Default.School, contentDescription = null, tint = TextSecondary) },
                         selected = true,
                         onClick = { drawerScope.launch { drawerState.close() } },
                         modifier = Modifier.padding(horizontal = 12.dp)
@@ -163,6 +164,7 @@ fun HomeScreen(
                     )
                     NavigationDrawerItem(
                         label = { Text("Settings & permissions", color = TextPrimary, fontSize = 16.sp) },
+                        icon = { Icon(Icons.Default.Security, contentDescription = null, tint = TextSecondary) },
                         selected = false,
                         onClick = { drawerScope.launch { drawerState.close() }; onOpenSettings() },
                         modifier = Modifier.padding(horizontal = 12.dp)
@@ -191,6 +193,7 @@ fun HomeScreen(
                     Spacer(Modifier.height(12.dp))
                     NavigationDrawerItem(
                         label = { Text("Sign out", color = TextPrimary, fontSize = 16.sp) },
+                        icon = { Icon(Icons.Default.Lock, contentDescription = null, tint = TextSecondary) },
                         selected = false,
                         onClick = { drawerScope.launch { drawerState.close() }; onSignOut() },
                         modifier = Modifier.padding(horizontal = 12.dp)

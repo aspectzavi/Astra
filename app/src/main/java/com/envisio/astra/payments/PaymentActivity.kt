@@ -46,9 +46,9 @@ class PaymentActivity : ComponentActivity() {
     private var loading by mutableStateOf(false)
 
     private val fieldColors @Composable get() = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = Color.Black, unfocusedTextColor = Color.Black,
-        focusedContainerColor = Color.White, unfocusedContainerColor = Color.White,
-        focusedLabelColor = Color.DarkGray, unfocusedLabelColor = Color.DarkGray,
+        focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary,
+        focusedContainerColor = MatteSurface, unfocusedContainerColor = MatteSurface,
+        focusedLabelColor = AccentPurpleLight, unfocusedLabelColor = TextSecondary,
         focusedBorderColor = AccentPurple, unfocusedBorderColor = TextSecondary,
         cursorColor = AccentPurple
     )
@@ -80,11 +80,11 @@ class PaymentActivity : ComponentActivity() {
                             Spacer(Modifier.height(16.dp))
                             Text("Your details", color = TextPrimary, style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(firstName, { firstName = it }, label = { Text("First name") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors)
+                            OutlinedTextField(firstName, { firstName = it }, label = { Text("First name", color = TextSecondary) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors)
                             Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name") }, modifier = Modifier.fillMaxWidth(), colors = fieldColors)
+                            OutlinedTextField(lastName, { lastName = it }, label = { Text("Last name", color = TextSecondary) }, modifier = Modifier.fillMaxWidth(), colors = fieldColors)
                             Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(phone, { phone = it }, label = { Text("M-Pesa phone (07... or 2547...)") }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), colors = fieldColors)
+                            OutlinedTextField(phone, { phone = it }, label = { Text("M-Pesa phone (07... or 2547...)", color = TextSecondary) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), colors = fieldColors)
                             Spacer(Modifier.height(14.dp))
                             Button(onClick = {
                                 if (firstName.isBlank() || lastName.isBlank() || phone.isBlank()) message = "Enter your name and Kenyan phone number."
