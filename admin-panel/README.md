@@ -13,6 +13,12 @@ This is a separate static admin dashboard for user counts, verification status, 
    update public.profiles set role = 'admin' where email = 'your-admin-email@example.com';
    ```
 
-5. Host this folder as a static site, or open `index.html` through a local static server.
+5. Push the repository to GitHub. The `Deploy Astra Admin Panel` workflow publishes this folder automatically through GitHub Pages.
+6. In the repository, open **Settings → Pages** and confirm **Source: GitHub Actions** if GitHub asks for a source.
+7. Your panel URL will be:
+
+   `https://aspectzavi.github.io/Astra/`
+
+   The first deployment can take a few minutes. The browser never receives the Supabase service-role key.
 
 The Edge Function validates the signed-in user and checks `profiles.role` server-side before returning data or applying actions. The browser never receives the Supabase service-role key.
