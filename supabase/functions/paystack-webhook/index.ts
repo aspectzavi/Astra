@@ -22,19 +22,26 @@ Deno.serve(async (request) => {
     const metadata = data.metadata ?? {};
     const userId = String(metadata.user_id ?? "");
     const planCode = String(metadata.plan_code ?? "");
-    const credits = Number(metadata.credits);
-    const durationDays = Number(metadata.duration_days);
     const reference = String(data.reference ?? "");
-    if (!userId || !planCode || !reference || !Number.isInteger(credits) || !Number.isInteger(durationDays)) return json({ ok: false, message: "Invalid payment metadata" }, 400);
+    if (!userId || !planCode || !reference) return json({ ok: false, message: "Invalid payment metadata" }, 400);
 
     const client = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: plan, error: planError } = await client.from("plans")
+      .select("code,credits,duration_days,price_kes,active")
+      .eq("code", planCode)
+      .eq("active", true)
+      .maybeSingle();
+    const paidAmountKes = Number(data.amount) / 100;
+    if (planError || !plan || !Number.isFinite(paidAmountKes) || paidAmountKes !== Number(plan.price_kes)) {
+      return json({ ok: false, message: "Invalid payment package or amount" }, 400);
+    }
     const { data: existing } = await client.from("subscriptions").select("id").eq("provider", "paystack").eq("provider_reference", reference).maybeSingle();
     if (existing) return json({ ok: true, duplicate: true });
 
-    const periodEnd = new Date(Date.now() + durationDays * 86400000).toISOString();
+    const periodEnd = new Date(Date.now() + Number(plan.duration_days) * 86400000).toISOString();
     const { error: subscriptionError } = await client.from("subscriptions").insert({ user_id: userId, provider: "paystack", provider_reference: reference, plan: planCode, status: "active", current_period_end: periodEnd });
     if (subscriptionError) throw subscriptionError;
-    const { error: creditError } = await client.from("credit_ledger").insert({ user_id: userId, amount: credits, reason: `purchase:${planCode}`, reference_id: reference });
+    const { error: creditError } = await client.from("credit_ledger").insert({ user_id: userId, amount: Number(plan.credits), reason: `purchase:${planCode}`, reference_id: reference });
     if (creditError) throw creditError;
     return json({ ok: true, activated: true });
   } catch (_) {

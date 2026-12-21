@@ -12,8 +12,8 @@ data class AstraPlan(
 object AstraPlans {
     val all = listOf(
         AstraPlan("free_trial", "Free trial", "Try Astra before choosing a package.", 10, 30, 0),
-        AstraPlan("student", "Student", "Focused study access for one month.", 100, 30, 299),
-        AstraPlan("standard", "Standard", "More credits for regular study.", 500, 30, 999),
-        AstraPlan("premium", "Premium", "High-volume access for intensive study.", 1500, 90, 1999)
+        AstraPlan("student", "Student", "Focused study access with bonus credits.", 400, 30, 299),
+        AstraPlan("standard", "Standard", "More credits for regular study with extra value.", 1200, 30, 999),
+        AstraPlan("premium", "Premium", "High-volume access with the biggest credit bonus.", 2500, 90, 1999)
     )
 }

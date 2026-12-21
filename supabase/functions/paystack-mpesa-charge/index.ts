@@ -17,12 +17,6 @@ const normalizePhone = (value: string) => {
   return compact;
 };
 
-const plans: Record<string, { priceKes: number; credits: number; durationDays: number; name: string }> = {
-  student: { priceKes: 299, credits: 100, durationDays: 30, name: "Student" },
-  standard: { priceKes: 999, credits: 500, durationDays: 30, name: "Standard" },
-  premium: { priceKes: 1999, credits: 1500, durationDays: 90, name: "Premium" },
-};
-
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ ok: false, message: "Method not allowed" }, 405);
@@ -36,7 +30,6 @@ Deno.serve(async (request) => {
     const lastName = String(body.lastName ?? "").trim();
     const phone = normalizePhone(String(body.phone ?? ""));
     const planCode = String(body.planCode ?? "");
-    const plan = plans[planCode];
     const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
     const provider = Deno.env.get("PAYSTACK_MOBILE_MONEY_PROVIDER") ?? "mpesa";
 
@@ -46,7 +39,13 @@ Deno.serve(async (request) => {
     if (userError || !userData.user || userData.user.email?.toLowerCase() !== email.toLowerCase()) {
       return json({ ok: false, message: "Please sign in again." }, 401);
     }
-    if (!plan || !email || !firstName || !lastName || !/^\+254(?:7|1)\d{8}$/.test(phone)) {
+    const { data: plan, error: planError } = await adminClient
+      .from("plans")
+      .select("code,name,credits,duration_days,price_kes,active")
+      .eq("code", planCode)
+      .eq("active", true)
+      .maybeSingle();
+    if (planError || !plan || !email || !firstName || !lastName || !/^\+254(?:7|1)\d{8}$/.test(phone)) {
       return json({ ok: false, message: "Select a package and enter a valid Kenyan phone number." }, 400);
     }
 
@@ -88,7 +87,7 @@ Deno.serve(async (request) => {
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         email,
-        amount: plan.priceKes * 100,
+        amount: plan.price_kes * 100,
         currency: "KES",
         mobile_money: { phone, provider },
         metadata: {
@@ -96,7 +95,7 @@ Deno.serve(async (request) => {
             { display_name: "Astra user ID", variable_name: "user_id", value: userData.user.id },
             { display_name: "Astra package", variable_name: "plan_code", value: planCode },
             { display_name: "Credits", variable_name: "credits", value: String(plan.credits) },
-            { display_name: "Duration days", variable_name: "duration_days", value: String(plan.durationDays) },
+            { display_name: "Duration days", variable_name: "duration_days", value: String(plan.duration_days) },
             { display_name: "First name", variable_name: "first_name", value: firstName },
             { display_name: "Last name", variable_name: "last_name", value: lastName },
             { display_name: "Phone", variable_name: "phone", value: phone },
@@ -105,7 +104,7 @@ Deno.serve(async (request) => {
           plan_code: planCode,
           plan_name: plan.name,
           credits: plan.credits,
-          duration_days: plan.durationDays,
+          duration_days: plan.duration_days,
         },
       }),
     });

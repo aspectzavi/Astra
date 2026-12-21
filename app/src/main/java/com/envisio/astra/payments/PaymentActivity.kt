@@ -116,6 +116,9 @@ class PaymentActivity : ComponentActivity() {
                     Text(plan.name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text(plan.description, color = TextSecondary, fontSize = 13.sp)
                     Spacer(Modifier.height(5.dp))
+                    if (plan.priceKes > 0) {
+                        Text("Includes ${plan.credits - plan.priceKes} bonus credits", color = TextSecondary, fontSize = 12.sp)
+                    }
                     Text("${plan.credits} credits • ${plan.durationDays} days • KES ${plan.priceKes}", color = AccentPurple, fontWeight = FontWeight.SemiBold)
                 }
                 if (selected) Icon(Icons.Default.CheckCircle, "Selected", tint = AccentPurple)
