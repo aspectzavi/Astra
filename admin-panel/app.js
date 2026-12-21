@@ -2,6 +2,11 @@
 const SUPABASE_URL = "https://xsjdoveqifhnwgzjbumo.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gNdz8zwpxmkoDG1cT5kEcw_X7xt3Cc6";
 const ADMIN_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/admin-dashboard`;
+const loginStatus = () => document.getElementById("login-status");
+if (!window.supabase) {
+  loginStatus().textContent = "Authentication service failed to load. Check your internet connection and refresh.";
+  throw new Error("Supabase client failed to load");
+}
 const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 const $ = (id) => document.getElementById(id);
