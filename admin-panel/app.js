@@ -63,6 +63,10 @@ function renderAudit(logs = []) {
   $("audit-body").innerHTML = logs.map((item) => `<tr><td>${escapeHtml(item.action)}</td><td>${escapeHtml(item.admin_user_id)}</td><td>${escapeHtml(item.target_user_id || "—")}</td><td>${formatDate(item.created_at)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No admin actions recorded yet.</td></tr>';
 }
 
+function renderPlans(plans = []) {
+  $("plans-body").innerHTML = plans.map((plan) => `<tr><td><strong>${escapeHtml(plan.name)}</strong><br><small class="muted">${escapeHtml(plan.code)}</small></td><td>${escapeHtml(plan.description)}</td><td>${plan.credits}</td><td>${plan.duration_days} days</td><td>KES ${Number(plan.price_kes ?? 0).toLocaleString()}</td><td><span class="pill ${plan.active ? "good" : "warn"}">${plan.active ? "Active" : "Hidden"}</span></td></tr>`).join("") || '<tr><td colspan="6" class="muted">No packages configured.</td></tr>';
+}
+
 function renderUsers() {
   const filter = $("user-filter").value.toLowerCase();
   $("users-body").innerHTML = users.filter((user) => (user.email || "").toLowerCase().includes(filter)).map((user) => `
@@ -113,6 +117,7 @@ async function loadDashboard() {
     renderUsers();
     $("usage-body").innerHTML = (data.recentUsage || []).map((event) => `<tr><td>${event.profiles?.email || event.user_id}</td><td>${event.event_type}</td><td>${event.credits_used}</td><td>${formatDate(event.created_at)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No usage recorded yet.</td></tr>';
     renderPayments(data.transactions || []);
+    renderPlans(data.plans || []);
     renderAudit(data.auditLogs || []);
     return true;
   } catch (error) {
@@ -135,6 +140,7 @@ $("login-form").addEventListener("submit", async (event) => {
   try {
     const session = await signInWithTimeout($("email").value.trim(), $("password").value);
     $("admin-email").textContent = session.user?.email || $("email").value.trim();
+    $("sidebar-admin-email").textContent = $("admin-email").textContent;
     showDashboard(true);
     const loaded = await loadDashboard();
     if (!loaded) {
@@ -174,9 +180,18 @@ $("login-form").addEventListener("submit", async (event) => {
 
 $("refresh").addEventListener("click", loadDashboard);
 $("user-filter").addEventListener("input", renderUsers);
+document.querySelectorAll("[data-scroll-target]").forEach((button) => button.addEventListener("click", () => {
+  document.getElementById(button.dataset.scrollTarget)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
+  button.classList.add("active");
+  const label = button.querySelector("span")?.textContent || button.textContent.trim();
+  $("current-section").textContent = label.toUpperCase();
+  $("page-title").textContent = label === "Overview" ? "Operations dashboard" : `${label} management`;
+}));
+$("sidebar-admin-email").textContent = $("admin-email").textContent;
 $("users-body").addEventListener("click", (event) => { const button = event.target.closest("button[data-view-user]"); if (button) openUserDrawer(button.dataset.viewUser); });
 document.querySelectorAll("[data-close-drawer]").forEach((element) => element.addEventListener("click", () => { $("user-drawer").hidden = true; }));
-$("logout").addEventListener("click", () => { clearSession(); showDashboard(false); });
+$("sidebar-logout").addEventListener("click", () => { clearSession(); showDashboard(false); });
 $("users-body").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]"); if (!button) return;
   let amount;
@@ -187,4 +202,4 @@ $("users-body").addEventListener("click", async (event) => {
 });
 
 const existingSession = readSession();
-if (existingSession?.access_token) { $("admin-email").textContent = existingSession.user?.email || ""; showDashboard(true); loadDashboard(); }
+if (existingSession?.access_token) { $("admin-email").textContent = existingSession.user?.email || ""; $("sidebar-admin-email").textContent = $("admin-email").textContent; showDashboard(true); loadDashboard(); }

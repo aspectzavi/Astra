@@ -20,7 +20,7 @@
         </form>
         <p id="login-error" class="error"></p>
         <p id="login-status" class="muted" role="status">Admin panel ready.</p>
-        <p class="build-note">Panel build admin-user-details-1</p>
+        <p class="build-note">Panel build admin-layout-1</p>
       </section>
       <aside id="user-drawer" class="drawer" hidden>
         <div class="drawer-backdrop" data-close-drawer></div>
@@ -32,12 +32,26 @@
       </aside>
 
       <section id="dashboard-view" hidden>
+        <div class="dashboard-shell">
+        <aside class="sidebar">
+          <div class="sidebar-brand"><span class="brand-mark small">A</span><div><strong>ASTRA</strong><small>ADMIN</small></div></div>
+          <nav class="nav" aria-label="Admin sections">
+            <button class="nav-item active" data-scroll-target="overview-section">⌂ <span>Overview</span></button>
+            <button class="nav-item" data-scroll-target="users-section">♙ <span>Users</span></button>
+            <button class="nav-item" data-scroll-target="payments-section">¤ <span>Payments</span></button>
+            <button class="nav-item" data-scroll-target="usage-section">◷ <span>Usage</span></button>
+            <button class="nav-item" data-scroll-target="plans-section">▣ <span>Packages</span></button>
+            <button class="nav-item" data-scroll-target="audit-section">✓ <span>Audit log</span></button>
+          </nav>
+          <div class="sidebar-footer"><p>Signed in as</p><strong id="sidebar-admin-email"></strong><button id="sidebar-logout" class="nav-item">↪ <span>Sign out</span></button></div>
+        </aside>
+        <div class="dashboard-main">
         <header class="topbar">
-          <div><p class="eyebrow">ASTRA ADMIN</p><h1>Operations dashboard</h1></div>
-          <div class="actions"><span id="admin-email" class="muted"></span><button id="refresh" class="secondary">Refresh</button><button id="logout" class="secondary">Sign out</button></div>
+          <div><p class="eyebrow">ASTRA ADMIN / <span id="current-section">OVERVIEW</span></p><h1 id="page-title">Operations dashboard</h1></div>
+          <div class="actions"><span id="admin-email" class="muted"></span><button id="refresh" class="secondary">Refresh data</button></div>
         </header>
         <p id="dashboard-error" class="error"></p>
-        <div class="stats">
+        <div id="overview-section" class="stats">
           <article class="card stat"><span>Total users</span><strong id="total-users">—</strong></article>
           <article class="card stat"><span>Verified users</span><strong id="verified-users">—</strong></article>
           <article class="card stat"><span>Active subscriptions</span><strong id="active-subscriptions">—</strong></article>
@@ -46,27 +60,33 @@
           <article class="card stat"><span>Revenue (KES)</span><strong id="revenue-kes">0</strong></article>
         </div>
 
-        <section class="card section">
-          <div class="section-heading"><div><p class="eyebrow">CUSTOMER ACCESS</p><h2>Users</h2></div><input id="user-filter" class="filter" placeholder="Filter users" /></div>
+        <section id="users-section" class="card section">
+          <div class="section-heading"><div><p class="eyebrow">CUSTOMER ACCESS</p><h2>User accounts</h2><p class="muted section-help">View account history or manage access and credits.</p></div><input id="user-filter" class="filter" placeholder="Search by email" /></div>
           <div class="table-wrap"><table><thead><tr><th>User</th><th>Verification</th><th>Plan</th><th>Credits</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div>
         </section>
 
-        <section class="card section">
-          <div class="section-heading"><div><p class="eyebrow">ACTIVITY</p><h2>Recent usage</h2></div></div>
+        <section id="usage-section" class="card section">
+          <div class="section-heading"><div><p class="eyebrow">ACTIVITY</p><h2>Recent usage</h2><p class="muted section-help">See which study actions consume credits.</p></div></div>
           <div class="table-wrap"><table><thead><tr><th>User</th><th>Event</th><th>Credits</th><th>Time</th></tr></thead><tbody id="usage-body"></tbody></table></div>
         </section>
 
-        <section class="card section">
-          <div class="section-heading"><div><p class="eyebrow">REVENUE</p><h2>Payments</h2></div></div>
+        <section id="payments-section" class="card section">
+          <div class="section-heading"><div><p class="eyebrow">REVENUE</p><h2>Payments</h2><p class="muted section-help">Review payment lifecycle records.</p></div></div>
           <div class="table-wrap"><table><thead><tr><th>User ID</th><th>Reference</th><th>Package</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead><tbody id="payments-body"></tbody></table></div>
         </section>
 
-        <section class="card section">
-          <div class="section-heading"><div><p class="eyebrow">CONTROL LOG</p><h2>Admin audit log</h2></div></div>
+        <section id="plans-section" class="card section">
+          <div class="section-heading"><div><p class="eyebrow">MONETIZATION</p><h2>Packages</h2><p class="muted section-help">Current prices and credit values. Editing comes next.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Package</th><th>Description</th><th>Credits</th><th>Duration</th><th>Price</th><th>Status</th></tr></thead><tbody id="plans-body"></tbody></table></div>
+        </section>
+
+        <section id="audit-section" class="card section">
+          <div class="section-heading"><div><p class="eyebrow">CONTROL LOG</p><h2>Admin audit log</h2><p class="muted section-help">Review account and credit actions made by administrators.</p></div></div>
           <div class="table-wrap"><table><thead><tr><th>Action</th><th>Admin</th><th>Target user</th><th>Time</th></tr></thead><tbody id="audit-body"></tbody></table></div>
         </section>
+        </div></div>
       </section>
     </main>
-    <script src="app.js?v=admin-user-details-1"></script>
+    <script src="app.js?v=admin-layout-1"></script>
   </body>
 </html>
