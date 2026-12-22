@@ -64,7 +64,13 @@ function renderAudit(logs = []) {
 }
 
 function renderPlans(plans = []) {
-  $("plans-body").innerHTML = plans.map((plan) => `<tr><td><strong>${escapeHtml(plan.name)}</strong><br><small class="muted">${escapeHtml(plan.code)}</small></td><td>${escapeHtml(plan.description)}</td><td>${plan.credits}</td><td>${plan.duration_days} days</td><td>KES ${Number(plan.price_kes ?? 0).toLocaleString()}</td><td><span class="pill ${plan.active ? "good" : "warn"}">${plan.active ? "Active" : "Hidden"}</span></td></tr>`).join("") || '<tr><td colspan="6" class="muted">No packages configured.</td></tr>';
+  $("plans-body").innerHTML = plans.map((plan) => `<tr><td><strong>${escapeHtml(plan.name)}</strong><br><small class="muted">${escapeHtml(plan.code)}</small></td><td>${escapeHtml(plan.description)}</td><td>${plan.credits}</td><td>${plan.duration_days} days</td><td>KES ${Number(plan.price_kes ?? 0).toLocaleString()}</td><td><span class="pill ${plan.active ? "good" : "warn"}">${plan.active ? "Active" : "Hidden"}</span></td><td><button class="secondary plan-edit" data-plan='${escapeHtml(JSON.stringify(plan))}'>Edit</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">No packages configured.</td></tr>';
+}
+
+function openPlanEditor(plan) {
+  $("plan-code").value = plan.code; $("plan-name").value = plan.name; $("plan-description").value = plan.description || "";
+  $("plan-credits").value = plan.credits; $("plan-duration").value = plan.duration_days; $("plan-price").value = plan.price_kes; $("plan-active").checked = Boolean(plan.active);
+  $("plan-error").textContent = ""; $("plan-modal").hidden = false;
 }
 
 function renderUsers() {
@@ -199,6 +205,15 @@ $("users-body").addEventListener("click", async (event) => {
   if (button.dataset.action === "set_role" && !window.confirm(`Change this user's role to ${button.dataset.role}?`)) return;
   try { await callAdmin("", { method: "POST", body: JSON.stringify({ userId: button.dataset.user, action: button.dataset.action, amount, role: button.dataset.role }) }); await loadDashboard(); }
   catch (error) { $("dashboard-error").textContent = error.message; }
+});
+$("plans-body").addEventListener("click", (event) => { const button = event.target.closest(".plan-edit"); if (button) openPlanEditor(JSON.parse(button.dataset.plan)); });
+document.querySelectorAll("[data-close-plan]").forEach((element) => element.addEventListener("click", () => { $("plan-modal").hidden = true; }));
+$("plan-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); $("plan-error").textContent = "Saving…";
+  try {
+    await callAdmin("", { method: "POST", body: JSON.stringify({ action: "update_plan", code: $("plan-code").value, name: $("plan-name").value.trim(), description: $("plan-description").value.trim(), credits: Number($("plan-credits").value), durationDays: Number($("plan-duration").value), priceKes: Number($("plan-price").value), active: $("plan-active").checked }) });
+    $("plan-modal").hidden = true; await loadDashboard();
+  } catch (error) { $("plan-error").textContent = error.message || "Unable to save package."; }
 });
 
 const existingSession = readSession();

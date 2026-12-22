@@ -137,6 +137,22 @@ Deno.serve(async (request) => {
       const body = await request.json();
       const userId = String(body.userId ?? "");
       const action = String(body.action ?? "");
+      if (action === "update_plan") {
+        const code = String(body.code ?? "").trim();
+        const name = String(body.name ?? "").trim();
+        const description = String(body.description ?? "").trim();
+        const credits = Number(body.credits);
+        const durationDays = Number(body.durationDays);
+        const priceKes = Number(body.priceKes);
+        const active = Boolean(body.active);
+        if (!code || !name || !Number.isInteger(credits) || credits < 0 || !Number.isInteger(durationDays) || durationDays < 1 || !Number.isInteger(priceKes) || priceKes < 0) {
+          return json({ error: "Enter a valid package name, credits, duration, and price." }, 400);
+        }
+        const { error } = await client.from("plans").update({ name, description, credits, duration_days: durationDays, price_kes: priceKes, active, updated_at: new Date().toISOString() }).eq("code", code);
+        if (error) throw error;
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, action, details: { code, name, credits, durationDays, priceKes, active } });
+        return json({ ok: true });
+      }
       if (!userId || !["suspend", "activate", "grant_credits", "set_role"].includes(action)) {
         return json({ error: "Invalid admin action" }, 400);
       }
