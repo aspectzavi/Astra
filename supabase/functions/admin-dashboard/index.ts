@@ -153,6 +153,23 @@ Deno.serve(async (request) => {
         await client.from("admin_audit_log").insert({ admin_user_id: adminId, action, details: { code, name, credits, durationDays, priceKes, active } });
         return json({ ok: true });
       }
+      const bulkUserIds = Array.isArray(body.userIds) ? [...new Set(body.userIds.map((value: unknown) => String(value)).filter(Boolean))] : [];
+      if (bulkUserIds.length) {
+        if (bulkUserIds.length > 200 || !["suspend", "activate", "grant_credits"].includes(action)) return json({ error: "Invalid bulk action or selection size." }, 400);
+        if (action === "suspend" && bulkUserIds.includes(adminId)) return json({ error: "You cannot suspend your own admin account." }, 400);
+        if (action === "grant_credits") {
+          const amount = Number(body.amount);
+          if (!Number.isInteger(amount) || amount <= 0 || amount > 100000) return json({ error: "Invalid credit amount" }, 400);
+          const rows = bulkUserIds.map((userId: string) => ({ user_id: userId, amount, reason: "admin_bulk_grant", reference_id: adminId }));
+          const { error } = await client.from("credit_ledger").insert(rows);
+          if (error) throw error;
+        } else {
+          const { error } = await client.from("profiles").update({ status: action === "suspend" ? "suspended" : "active", updated_at: new Date().toISOString() }).in("id", bulkUserIds);
+          if (error) throw error;
+        }
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, action: `bulk_${action}`, details: { userIds: bulkUserIds, amount: body.amount ?? null, count: bulkUserIds.length } });
+        return json({ ok: true, count: bulkUserIds.length });
+      }
       if (!userId || !["suspend", "activate", "grant_credits", "set_role"].includes(action)) {
         return json({ error: "Invalid admin action" }, 400);
       }

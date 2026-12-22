@@ -20,7 +20,7 @@
         </form>
         <p id="login-error" class="error"></p>
         <p id="login-status" class="muted" role="status">Admin panel ready.</p>
-        <p class="build-note">Panel build analytics-1</p>
+        <p class="build-note">Panel build user-operations-1</p>
       </section>
       <aside id="user-drawer" class="drawer" hidden>
         <div class="drawer-backdrop" data-close-drawer></div>
@@ -68,8 +68,9 @@
         </section>
 
         <section id="users-section" class="card section">
-          <div class="section-heading"><div><p class="eyebrow">CUSTOMER ACCESS</p><h2>User accounts</h2><p class="muted section-help">View account history or manage access and credits.</p></div><input id="user-filter" class="filter" placeholder="Search by email" /></div>
-          <div class="table-wrap"><table><thead><tr><th>User</th><th>Verification</th><th>Plan</th><th>Credits</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div>
+          <div class="section-heading"><div><p class="eyebrow">CUSTOMER ACCESS</p><h2>User accounts</h2><p class="muted section-help">View account history or manage access and credits.</p></div><div class="section-tools"><input id="user-filter" class="filter" placeholder="Search by email" /><button id="export-users" class="secondary">Export CSV</button></div></div>
+          <div class="bulk-toolbar"><label class="check-label"><input id="select-all-users" type="checkbox" /> Select all</label><select id="bulk-action" class="filter"><option value="">Bulk action</option><option value="grant_credits">Grant credits</option><option value="suspend">Suspend access</option><option value="activate">Activate access</option></select><input id="bulk-amount" class="bulk-amount" type="number" min="1" placeholder="Credits" hidden /><button id="apply-bulk" disabled>Apply to selected</button><span id="selection-count" class="muted">0 selected</span></div>
+          <div class="table-wrap"><table><thead><tr><th><span class="sr-only">Select</span></th><th>User</th><th>Verification</th><th>Plan</th><th>Credits</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody id="users-body"></tbody></table></div>
         </section>
 
         <section id="usage-section" class="card section">
@@ -109,6 +110,6 @@
         </section>
       </aside>
     </main>
-    <script src="app.js?v=analytics-1"></script>
+    <script src="app.js?v=user-operations-1"></script>
   </body>
 </html>

@@ -99,15 +99,18 @@ function renderUsers() {
   const filter = $("user-filter").value.toLowerCase();
   $("users-body").innerHTML = users.filter((user) => (user.email || "").toLowerCase().includes(filter)).map((user) => `
     <tr>
-      <td><strong>${user.email || "No email"}</strong><br><small class="muted">${user.id}</small></td>
+      <td><input class="user-checkbox" type="checkbox" data-user-checkbox="${user.id}" /></td><td><strong>${user.email || "No email"}</strong><br><small class="muted">${user.id}</small></td>
       <td>${verified(user)}</td>
       <td>${user.subscription?.plan || "free"}</td>
       <td>${user.credits ?? 0}</td>
       <td><span class="pill">${user.role || "user"}</span></td>
       <td><span class="pill ${user.status === "active" ? "good" : "warn"}">${user.status}</span></td>
       <td class="row-actions"><button data-view-user="${user.id}">View</button><button data-action="${user.status === "active" ? "suspend" : "activate"}" data-user="${user.id}">${user.status === "active" ? "Suspend" : "Activate"}</button><button data-action="grant_credits" data-user="${user.id}">Add credits</button><button data-action="set_role" data-role="${user.role === "admin" ? "user" : "admin"}" data-user="${user.id}">${user.role === "admin" ? "Make user" : "Make admin"}</button></td>
-    </tr>`).join("") || '<tr><td colspan="6" class="muted">No users found.</td></tr>';
+    </tr>`).join("") || '<tr><td colspan="8" class="muted">No users found.</td></tr>';
 }
+
+function selectedUserIds() { return [...document.querySelectorAll("[data-user-checkbox]:checked")].map((input) => input.dataset.userCheckbox); }
+function updateBulkState() { const count = selectedUserIds().length; $("selection-count").textContent = `${count} selected`; $("apply-bulk").disabled = !count || !$("bulk-action").value; }
 
 function detailRows(items, columns, empty = "No records yet.") {
   return items.length ? items.map((item) => `<tr>${columns.map((column) => `<td>${column(item)}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${columns.length}" class="muted">${empty}</td></tr>`;
@@ -212,6 +215,21 @@ $("login-form").addEventListener("submit", async (event) => {
 
 $("refresh").addEventListener("click", loadDashboard);
 $("user-filter").addEventListener("input", renderUsers);
+$("users-body").addEventListener("change", updateBulkState);
+$("select-all-users").addEventListener("change", (event) => { document.querySelectorAll("[data-user-checkbox]").forEach((input) => { input.checked = event.target.checked; }); updateBulkState(); });
+$("bulk-action").addEventListener("change", (event) => { $("bulk-amount").hidden = event.target.value !== "grant_credits"; updateBulkState(); });
+$("apply-bulk").addEventListener("click", async () => {
+  const userIds = selectedUserIds(); const action = $("bulk-action").value; const amount = Number($("bulk-amount").value);
+  if (!userIds.length || !action || (action === "grant_credits" && (!Number.isInteger(amount) || amount <= 0))) return;
+  if (!window.confirm(`Apply ${action.replace("_", " ")} to ${userIds.length} user(s)?`)) return;
+  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userIds, action, amount }) }); await loadDashboard(); $("select-all-users").checked = false; updateBulkState(); }
+  catch (error) { $("dashboard-error").textContent = error.message; }
+});
+$("export-users").addEventListener("click", () => {
+  const headers = ["id", "email", "email_verified_at", "role", "status", "credits", "plan"];
+  const csv = [headers.join(","), ...users.map((user) => headers.map((key) => `"${String(key === "plan" ? user.subscription?.plan ?? "free" : user[key] ?? "").replaceAll('"', '""')}"`).join(","))].join("\n");
+  const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); link.download = `astra-users-${new Date().toISOString().slice(0, 10)}.csv`; link.click(); URL.revokeObjectURL(link.href);
+});
 $("payment-filter").addEventListener("input", () => renderPayments(transactions));
 $("payment-status").addEventListener("change", () => renderPayments(transactions));
 $("export-payments").addEventListener("click", () => {
