@@ -65,6 +65,20 @@ Deno.serve(async (request) => {
     const { client, adminId } = await requireAdmin(request);
 
     if (request.method === "GET") {
+      const requestedUserId = new URL(request.url).searchParams.get("userId");
+      if (requestedUserId) {
+        const [{ data: profile, error: profileError }, { data: subscriptions, error: subscriptionsError }, { data: ledger, error: ledgerError }, { data: usage, error: usageError }, { data: payments, error: paymentsError }, { data: referrals, error: referralsError }] = await Promise.all([
+          client.from("profiles").select("id,email,email_verified_at,role,status,referral_code,created_at,updated_at").eq("id", requestedUserId).single(),
+          client.from("subscriptions").select("provider,provider_reference,plan,status,current_period_end,created_at,updated_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }),
+          client.from("credit_ledger").select("id,amount,reason,reference_id,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
+          client.from("usage_events").select("id,event_type,credits_used,metadata,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
+          client.from("payment_transactions").select("id,provider,provider_reference,plan_code,amount_kes,status,provider_message,created_at,updated_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }),
+          client.from("referrals").select("id,referral_code,referrer_user_id,referred_user_id,referrer_credits,referred_credits,created_at").or(`referrer_user_id.eq.${requestedUserId},referred_user_id.eq.${requestedUserId}`).order("created_at", { ascending: false }),
+        ]);
+        const detailError = profileError || subscriptionsError || ledgerError || usageError || paymentsError || referralsError;
+        if (detailError) throw detailError;
+        return json({ profile, subscriptions: subscriptions ?? [], ledger: ledger ?? [], usage: usage ?? [], payments: payments ?? [], referrals: referrals ?? [] });
+      }
       const [{ count: totalUsers }, { count: verifiedUsers }, { count: activeSubscriptions }, { count: events }, { data: transactions }, { data: plans }, { data: auditLogs }] = await Promise.all([
         client.from("profiles").select("id", { count: "exact", head: true }),
         client.from("profiles").select("id", { count: "exact", head: true }).not("email_verified_at", "is", null),

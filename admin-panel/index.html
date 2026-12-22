@@ -22,6 +22,14 @@
         <p id="login-status" class="muted" role="status">Admin panel ready.</p>
         <p class="build-note">Panel build direct-auth-3</p>
       </section>
+      <aside id="user-drawer" class="drawer" hidden>
+        <div class="drawer-backdrop" data-close-drawer></div>
+        <section class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+          <div class="drawer-header"><div><p class="eyebrow">USER DETAILS</p><h2 id="drawer-title">Account</h2></div><button class="secondary" data-close-drawer>Close</button></div>
+          <p id="drawer-error" class="error"></p>
+          <div id="drawer-content" class="drawer-content"></div>
+        </section>
+      </aside>
 
       <section id="dashboard-view" hidden>
         <header class="topbar">

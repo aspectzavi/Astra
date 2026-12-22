@@ -73,8 +73,29 @@ function renderUsers() {
       <td>${user.credits ?? 0}</td>
       <td><span class="pill">${user.role || "user"}</span></td>
       <td><span class="pill ${user.status === "active" ? "good" : "warn"}">${user.status}</span></td>
-      <td class="row-actions"><button data-action="${user.status === "active" ? "suspend" : "activate"}" data-user="${user.id}">${user.status === "active" ? "Suspend" : "Activate"}</button><button data-action="grant_credits" data-user="${user.id}">Add credits</button><button data-action="set_role" data-role="${user.role === "admin" ? "user" : "admin"}" data-user="${user.id}">${user.role === "admin" ? "Make user" : "Make admin"}</button></td>
+      <td class="row-actions"><button data-view-user="${user.id}">View</button><button data-action="${user.status === "active" ? "suspend" : "activate"}" data-user="${user.id}">${user.status === "active" ? "Suspend" : "Activate"}</button><button data-action="grant_credits" data-user="${user.id}">Add credits</button><button data-action="set_role" data-role="${user.role === "admin" ? "user" : "admin"}" data-user="${user.id}">${user.role === "admin" ? "Make user" : "Make admin"}</button></td>
     </tr>`).join("") || '<tr><td colspan="6" class="muted">No users found.</td></tr>';
+}
+
+function detailRows(items, columns, empty = "No records yet.") {
+  return items.length ? items.map((item) => `<tr>${columns.map((column) => `<td>${column(item)}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${columns.length}" class="muted">${empty}</td></tr>`;
+}
+
+async function openUserDrawer(userId) {
+  $("user-drawer").hidden = false;
+  $("drawer-content").innerHTML = '<p class="muted">Loading account details…</p>';
+  $("drawer-error").textContent = "";
+  try {
+    const data = await callAdmin(`?userId=${encodeURIComponent(userId)}`);
+    const profile = data.profile;
+    $("drawer-title").textContent = profile.email || "User account";
+    $("drawer-content").innerHTML = `
+      <div class="detail-grid"><div><span>Verification</span><strong>${profile.email_verified_at ? "Verified" : "Unverified"}</strong></div><div><span>Status</span><strong>${escapeHtml(profile.status)}</strong></div><div><span>Role</span><strong>${escapeHtml(profile.role)}</strong></div><div><span>Referral code</span><strong>${escapeHtml(profile.referral_code || "—")}</strong></div><div><span>Created</span><strong>${formatDate(profile.created_at)}</strong></div><div><span>Updated</span><strong>${formatDate(profile.updated_at)}</strong></div></div>
+      <h3>Subscriptions</h3><div class="table-wrap"><table><thead><tr><th>Plan</th><th>Status</th><th>Expires</th><th>Provider</th></tr></thead><tbody>${detailRows(data.subscriptions, [(item) => escapeHtml(item.plan), (item) => escapeHtml(item.status), (item) => formatDate(item.current_period_end), (item) => escapeHtml(item.provider)])}</tbody></table></div>
+      <h3>Payments</h3><div class="table-wrap"><table><thead><tr><th>Package</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>${detailRows(data.payments, [(item) => escapeHtml(item.plan_code), (item) => `KES ${item.amount_kes ?? 0}`, (item) => escapeHtml(item.status), (item) => formatDate(item.created_at)])}</tbody></table></div>
+      <h3>Credit ledger</h3><div class="table-wrap"><table><thead><tr><th>Change</th><th>Reason</th><th>Reference</th><th>Date</th></tr></thead><tbody>${detailRows(data.ledger, [(item) => `<span class="${item.amount < 0 ? "negative" : "positive"}">${item.amount > 0 ? "+" : ""}${item.amount}</span>`, (item) => escapeHtml(item.reason), (item) => escapeHtml(item.reference_id || "—"), (item) => formatDate(item.created_at)])}</tbody></table></div>
+      <h3>Usage history</h3><div class="table-wrap"><table><thead><tr><th>Event</th><th>Credits</th><th>Date</th></tr></thead><tbody>${detailRows(data.usage, [(item) => escapeHtml(item.event_type), (item) => item.credits_used, (item) => formatDate(item.created_at)])}</tbody></table></div>`;
+  } catch (error) { $("drawer-error").textContent = error.message || "Unable to load account details."; }
 }
 
 async function loadDashboard() {
@@ -153,6 +174,8 @@ $("login-form").addEventListener("submit", async (event) => {
 
 $("refresh").addEventListener("click", loadDashboard);
 $("user-filter").addEventListener("input", renderUsers);
+$("users-body").addEventListener("click", (event) => { const button = event.target.closest("button[data-view-user]"); if (button) openUserDrawer(button.dataset.viewUser); });
+document.querySelectorAll("[data-close-drawer]").forEach((element) => element.addEventListener("click", () => { $("user-drawer").hidden = true; }));
 $("logout").addEventListener("click", () => { clearSession(); showDashboard(false); });
 $("users-body").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]"); if (!button) return;
