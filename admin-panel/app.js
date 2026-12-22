@@ -45,6 +45,7 @@ async function callAdmin(path = "", options = {}) {
   if (!response.ok) {
     const error = new Error(body.error || "Admin request failed.");
     error.status = response.status;
+    error.code = body.code;
     throw error;
   }
   return body;
@@ -124,7 +125,14 @@ $("login-form").addEventListener("submit", async (event) => {
       if (lastAdminError?.status === 401) {
         throw new Error("Your password was accepted, but the admin session was rejected. Refresh and try again.");
       }
-      throw new Error("Your password was accepted, but this account is not an active Astra admin. Check the admin profile link.");
+      const reason = lastAdminError?.code === "admin_profile_missing"
+        ? "the matching profile row is missing"
+        : lastAdminError?.code === "admin_role_missing"
+          ? "the profile role is not admin"
+          : lastAdminError?.code === "admin_status_inactive"
+            ? "the profile status is not active"
+            : "the admin profile check failed";
+      throw new Error(`Your password was accepted, but ${reason}.`);
     }
     $("login-status").textContent = "";
   } catch (error) {

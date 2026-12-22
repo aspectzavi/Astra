@@ -28,11 +28,23 @@ async function requireAdmin(request: Request) {
 
   const { data: profile, error: profileError } = await client
     .from("profiles")
-    .select("role,status")
+    .select("id,email,role,status")
     .eq("id", userData.user.id)
     .single();
-  if (profileError || profile?.role !== "admin" || profile.status !== "active") {
-    throw new Error("Forbidden");
+  if (profileError || !profile) {
+    const error = new Error("Forbidden");
+    (error as Error & { code?: string }).code = "admin_profile_missing";
+    throw error;
+  }
+  if (profile.role !== "admin") {
+    const error = new Error("Forbidden");
+    (error as Error & { code?: string }).code = "admin_role_missing";
+    throw error;
+  }
+  if (profile.status !== "active") {
+    const error = new Error("Forbidden");
+    (error as Error & { code?: string }).code = "admin_status_inactive";
+    throw error;
   }
   return { client, adminId: userData.user.id };
 }
@@ -146,6 +158,7 @@ Deno.serve(async (request) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Request failed";
     const status = message === "Unauthorized" ? 401 : message === "Forbidden" ? 403 : 500;
-    return json({ error: status === 500 ? "Admin request failed" : message }, status);
+    const code = error instanceof Error ? (error as Error & { code?: string }).code : undefined;
+    return json({ error: status === 500 ? "Admin request failed" : message, code }, status);
   }
 });
