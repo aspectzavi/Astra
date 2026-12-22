@@ -20,7 +20,7 @@
         </form>
         <p id="login-error" class="error"></p>
         <p id="login-status" class="muted" role="status">Admin panel ready.</p>
-        <p class="build-note">Panel build package-management-1</p>
+        <p class="build-note">Panel build payment-operations-1</p>
       </section>
       <aside id="user-drawer" class="drawer" hidden>
         <div class="drawer-backdrop" data-close-drawer></div>
@@ -57,6 +57,8 @@
           <article class="card stat"><span>Active subscriptions</span><strong id="active-subscriptions">—</strong></article>
           <article class="card stat"><span>Usage events</span><strong id="usage-events">—</strong></article>
           <article class="card stat"><span>Successful payments</span><strong id="successful-payments">0</strong></article>
+          <article class="card stat"><span>Pending payments</span><strong id="pending-payments">0</strong></article>
+          <article class="card stat"><span>Failed payments</span><strong id="failed-payments">0</strong></article>
           <article class="card stat"><span>Revenue (KES)</span><strong id="revenue-kes">0</strong></article>
         </div>
 
@@ -71,7 +73,7 @@
         </section>
 
         <section id="payments-section" class="card section">
-          <div class="section-heading"><div><p class="eyebrow">REVENUE</p><h2>Payments</h2><p class="muted section-help">Review payment lifecycle records.</p></div></div>
+          <div class="section-heading"><div><p class="eyebrow">REVENUE</p><h2>Payments</h2><p class="muted section-help">Search, filter, and export payment lifecycle records.</p></div><div class="section-tools"><input id="payment-filter" class="filter" placeholder="Search user, reference, package" /><select id="payment-status" class="filter"><option value="all">All statuses</option><option value="success">Successful</option><option value="pending">Pending</option><option value="failed">Failed</option><option value="cancelled">Cancelled</option></select><button id="export-payments" class="secondary">Export CSV</button></div></div>
           <div class="table-wrap"><table><thead><tr><th>User ID</th><th>Reference</th><th>Package</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead><tbody id="payments-body"></tbody></table></div>
         </section>
 
@@ -102,6 +104,6 @@
         </section>
       </aside>
     </main>
-    <script src="app.js?v=package-management-1"></script>
+    <script src="app.js?v=payment-operations-1"></script>
   </body>
 </html>

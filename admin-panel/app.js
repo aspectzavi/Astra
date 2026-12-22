@@ -23,6 +23,7 @@ function signInWithTimeout(email, password) {
 
 const $ = (id) => document.getElementById(id);
 let users = [];
+let transactions = [];
 let lastAdminError = null;
 
 function showDashboard(show) {
@@ -56,7 +57,13 @@ function verified(user) { return user.email_verified_at ? '<span class="pill goo
 function escapeHtml(value) { return String(value ?? "").replace(/[&<>\'"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[char])); }
 
 function renderPayments(transactions = []) {
-  $("payments-body").innerHTML = transactions.map((item) => `<tr><td>${escapeHtml(item.user_id)}</td><td>${escapeHtml(item.provider_reference)}</td><td>${escapeHtml(item.plan_code)}</td><td>KES ${item.amount_kes ?? 0}</td><td><span class="pill ${item.status === "success" ? "good" : item.status === "pending" ? "warn" : "bad"}">${escapeHtml(item.status)}</span></td><td>${formatDate(item.created_at)}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">No payments recorded yet.</td></tr>';
+  const query = $("payment-filter")?.value.toLowerCase() || "";
+  const status = $("payment-status")?.value || "all";
+  const filtered = transactions.filter((item) => {
+    const matchesSearch = [item.user_id, item.provider_reference, item.plan_code].some((value) => String(value ?? "").toLowerCase().includes(query));
+    return matchesSearch && (status === "all" || item.status === status);
+  });
+  $("payments-body").innerHTML = filtered.map((item) => `<tr><td>${escapeHtml(item.user_id)}</td><td>${escapeHtml(item.provider_reference)}</td><td>${escapeHtml(item.plan_code)}</td><td>KES ${item.amount_kes ?? 0}</td><td><span class="pill ${item.status === "success" ? "good" : item.status === "pending" ? "warn" : "bad"}">${escapeHtml(item.status)}</span></td><td>${formatDate(item.created_at)}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">No matching payments.</td></tr>';
 }
 
 function renderAudit(logs = []) {
@@ -114,15 +121,18 @@ async function loadDashboard() {
   try {
     const data = await callAdmin();
     users = data.users || [];
+    transactions = data.transactions || [];
     $("total-users").textContent = data.stats.totalUsers;
     $("verified-users").textContent = data.stats.verifiedUsers;
     $("active-subscriptions").textContent = data.stats.activeSubscriptions;
     $("usage-events").textContent = data.stats.usageEvents;
     $("successful-payments").textContent = data.stats.successfulPayments ?? 0;
+    $("pending-payments").textContent = data.stats.pendingPayments ?? 0;
+    $("failed-payments").textContent = data.stats.failedPayments ?? 0;
     $("revenue-kes").textContent = Number(data.stats.revenueKes ?? 0).toLocaleString();
     renderUsers();
     $("usage-body").innerHTML = (data.recentUsage || []).map((event) => `<tr><td>${event.profiles?.email || event.user_id}</td><td>${event.event_type}</td><td>${event.credits_used}</td><td>${formatDate(event.created_at)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No usage recorded yet.</td></tr>';
-    renderPayments(data.transactions || []);
+    renderPayments(transactions);
     renderPlans(data.plans || []);
     renderAudit(data.auditLogs || []);
     return true;
@@ -186,6 +196,13 @@ $("login-form").addEventListener("submit", async (event) => {
 
 $("refresh").addEventListener("click", loadDashboard);
 $("user-filter").addEventListener("input", renderUsers);
+$("payment-filter").addEventListener("input", () => renderPayments(transactions));
+$("payment-status").addEventListener("change", () => renderPayments(transactions));
+$("export-payments").addEventListener("click", () => {
+  const headers = ["user_id", "provider_reference", "plan_code", "amount_kes", "status", "created_at"];
+  const csv = [headers.join(","), ...transactions.map((item) => headers.map((key) => `"${String(item[key] ?? "").replaceAll('"', '""')}"`).join(","))].join("\n");
+  const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); link.download = `astra-payments-${new Date().toISOString().slice(0, 10)}.csv`; link.click(); URL.revokeObjectURL(link.href);
+});
 document.querySelectorAll("[data-scroll-target]").forEach((button) => button.addEventListener("click", () => {
   document.getElementById(button.dataset.scrollTarget)?.scrollIntoView({ behavior: "smooth", block: "start" });
   document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
