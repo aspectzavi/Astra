@@ -88,7 +88,7 @@
         </section>
 
         <section id="team-section" class="card section">
-          <div class="section-heading"><div><p class="eyebrow">SENSITIVE ACCESS</p><h2>Team & access</h2><p class="muted section-help">Only manage staff roles and permissions here. Customer accounts never expose admin controls.</p></div></div>
+          <div class="section-heading"><div><p class="eyebrow">SENSITIVE ACCESS</p><h2>Team & access</h2><p class="muted section-help">Only manage staff roles and permissions here. Customer accounts never expose admin controls.</p></div><button id="add-team-member" type="button">Add team member</button></div>
           <div class="team-warning">Protect this section carefully. Changes affect who can access the Astra control center.</div>
           <div class="table-wrap"><table><thead><tr><th>Team member</th><th>Status</th><th>Verified</th><th>Permissions</th><th>Action</th></tr></thead><tbody id="team-body"></tbody></table></div>
         </section>
@@ -128,7 +128,7 @@
           <div class="drawer-header"><div><p class="eyebrow">SENSITIVE ACCESS</p><h2 id="team-modal-title">Manage team access</h2></div><button class="secondary" data-close-team>Close</button></div>
           <p id="team-error" class="error"></p>
           <form id="team-form">
-            <input id="team-user-id" type="hidden" /><p id="team-member-label" class="muted"></p>
+            <input id="team-user-id" type="hidden" /><label id="team-email-field">Existing user email<input id="team-email" type="email" placeholder="student@example.com" /></label><p id="team-member-label" class="muted"></p>
             <label>Role<select id="team-role"><option value="admin">Administrator</option><option value="user">Standard user</option></select></label>
             <label>Status<select id="team-status"><option value="active">Active</option><option value="suspended">Suspended</option></select></label>
             <p class="eyebrow">PERMISSIONS</p>

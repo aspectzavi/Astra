@@ -199,6 +199,24 @@ Deno.serve(async (request) => {
         await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: userId, action, details: { role, status, permissions: cleanPermissions } });
         return json({ ok: true });
       }
+      if (action === "add_team_member") {
+        if (!can("manage_team")) return json({ error: "You do not have permission to manage the team." }, 403);
+        const email = String(body.email ?? "").trim().toLowerCase();
+        const role = String(body.role ?? "admin");
+        const status = String(body.status ?? "active");
+        const permissions = body.permissions && typeof body.permissions === "object" ? body.permissions : {};
+        if (!email || !email.includes("@") || role !== "admin" || !["active", "suspended"].includes(status)) return json({ error: "Enter an existing user email and valid team access." }, 400);
+        const allowedPermissions = ["view_dashboard", "manage_users", "manage_billing", "manage_packages", "manage_settings", "manage_team"];
+        const cleanPermissions = Object.fromEntries(allowedPermissions.map((key) => [key, Boolean(permissions[key])]));
+        cleanPermissions.view_dashboard = true;
+        const { data: target, error: targetError } = await client.from("profiles").select("id,email").eq("email", email).maybeSingle();
+        if (targetError) throw targetError;
+        if (!target) return json({ error: "No Astra user exists with that email." }, 404);
+        const { error } = await client.from("profiles").update({ role: "admin", status, permissions: cleanPermissions, updated_at: new Date().toISOString() }).eq("id", target.id);
+        if (error) throw error;
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: target.id, action, details: { email, role, status, permissions: cleanPermissions } });
+        return json({ ok: true, userId: target.id });
+      }
       if (action === "update_plan") {
         if (!can("manage_packages")) return json({ error: "You do not have permission to manage packages." }, 403);
         const code = String(body.code ?? "").trim();

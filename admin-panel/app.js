@@ -265,13 +265,17 @@ $("export-payments").addEventListener("click", () => {
   const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); link.download = `astra-payments-${new Date().toISOString().slice(0, 10)}.csv`; link.click(); URL.revokeObjectURL(link.href);
 });
 document.querySelectorAll("[data-scroll-target]").forEach((button) => button.addEventListener("click", () => {
-  document.getElementById(button.dataset.scrollTarget)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  showScreen(button.dataset.scrollTarget);
   document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
   button.classList.add("active");
   const label = button.querySelector("span")?.textContent || button.textContent.trim();
   $("current-section").textContent = label.toUpperCase();
   $("page-title").textContent = label === "Overview" ? "Operations dashboard" : `${label} management`;
 }));
+function showScreen(targetId) {
+  ["overview-section", "monitoring-section", "analytics-section", "users-section", "team-section", "payments-section", "usage-section", "plans-section", "audit-section", "settings-section"].forEach((id) => { const screen = document.getElementById(id); if (screen) screen.hidden = id !== targetId; });
+}
+showScreen("overview-section");
 $("sidebar-admin-email").textContent = $("admin-email").textContent;
 const sidebar = document.querySelector(".sidebar");
 const sidebarToggle = $("sidebar-toggle");
@@ -308,17 +312,19 @@ $("users-body").addEventListener("click", async (event) => {
 });
 $("plans-body").addEventListener("click", (event) => { const button = event.target.closest(".plan-edit"); if (button) openPlanEditor(JSON.parse(button.dataset.plan)); });
 function openTeamEditor(member) {
-  $("team-user-id").value = member.id; $("team-member-label").textContent = member.email || member.id; $("team-role").value = member.role || "admin"; $("team-status").value = member.status || "active";
+  $("team-user-id").value = member.id; $("team-email").value = member.email || ""; $("team-email-field").hidden = true; $("team-member-label").textContent = member.email || member.id; $("team-role").value = member.role || "admin"; $("team-status").value = member.status || "active";
   const permissions = member.permissions || {};
   $("perm-users").checked = Boolean(permissions.manage_users); $("perm-billing").checked = Boolean(permissions.manage_billing); $("perm-packages").checked = Boolean(permissions.manage_packages); $("perm-settings").checked = Boolean(permissions.manage_settings); $("perm-team").checked = Boolean(permissions.manage_team);
   $("team-error").textContent = ""; $("team-modal").hidden = false;
 }
 $("team-body").addEventListener("click", (event) => { const button = event.target.closest(".team-edit"); if (button) openTeamEditor(JSON.parse(button.dataset.team)); });
+$("add-team-member").addEventListener("click", () => { $("team-user-id").value = ""; $("team-email").value = ""; $("team-email-field").hidden = false; $("team-member-label").textContent = "Select an existing Astra user by email."; $("team-role").value = "admin"; $("team-status").value = "active"; ["users", "billing", "packages", "settings", "team"].forEach((key) => { $("perm-" + key).checked = false; }); $("team-error").textContent = ""; $("team-modal").hidden = false; });
 document.querySelectorAll("[data-close-team]").forEach((element) => element.addEventListener("click", () => { $("team-modal").hidden = true; }));
 $("team-form").addEventListener("submit", async (event) => {
   event.preventDefault(); $("team-error").textContent = "Saving…";
   const permissions = { view_dashboard: true, manage_users: $("perm-users").checked, manage_billing: $("perm-billing").checked, manage_packages: $("perm-packages").checked, manage_settings: $("perm-settings").checked, manage_team: $("perm-team").checked };
-  try { await callAdmin("", { method: "POST", body: JSON.stringify({ action: "update_team_member", userId: $("team-user-id").value, role: $("team-role").value, status: $("team-status").value, permissions }) }); $("team-modal").hidden = true; await loadDashboard(); } catch (error) { $("team-error").textContent = error.message || "Unable to update team access."; }
+  const isNew = !$("team-user-id").value; const payload = { action: isNew ? "add_team_member" : "update_team_member", userId: $("team-user-id").value, email: $("team-email").value.trim(), role: $("team-role").value, status: $("team-status").value, permissions };
+  try { await callAdmin("", { method: "POST", body: JSON.stringify(payload) }); $("team-modal").hidden = true; await loadDashboard(); } catch (error) { $("team-error").textContent = error.message || "Unable to update team access."; }
 });
 document.querySelectorAll("[data-close-plan]").forEach((element) => element.addEventListener("click", () => { $("plan-modal").hidden = true; }));
 $("plan-form").addEventListener("submit", async (event) => {
