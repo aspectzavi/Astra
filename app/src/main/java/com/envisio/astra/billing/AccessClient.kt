@@ -16,6 +16,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable
 data class AccessSnapshot(
@@ -28,6 +29,22 @@ data class AccessSnapshot(
 )
 
 class AccessClient(private val httpClient: HttpClient) {
+    suspend fun recordPresence() {
+        if (!SupabaseClientProvider.isConfigured) return
+        val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull() ?: return
+        runCatching {
+            httpClient.post("${BuildConfig.SUPABASE_URL}/rest/v1/rpc/record_user_presence") {
+                contentType(ContentType.Application.Json)
+                header("apikey", BuildConfig.SUPABASE_KEY)
+                header(HttpHeaders.Authorization, "Bearer $token")
+                setBody<JsonObject>(buildJsonObject {
+                    put("p_app_version", BuildConfig.VERSION_NAME)
+                    put("p_platform", "android")
+                })
+            }
+        }
+    }
+
     suspend fun snapshot(): AppResult<AccessSnapshot> {
         if (!SupabaseClientProvider.isConfigured) return AppResult.Error("Astra access is not configured.")
         val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull()

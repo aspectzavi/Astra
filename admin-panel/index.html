@@ -20,7 +20,7 @@
         </form>
         <p id="login-error" class="error"></p>
         <p id="login-status" class="muted" role="status">Admin panel ready.</p>
-        <p class="build-note">Panel build admin-settings-1</p>
+        <p class="build-note">Panel build live-monitoring-1</p>
       </section>
       <aside id="user-drawer" class="drawer" hidden>
         <div class="drawer-backdrop" data-close-drawer></div>
@@ -34,10 +34,11 @@
       <section id="dashboard-view" hidden>
         <div class="dashboard-shell">
         <aside class="sidebar">
-          <div class="sidebar-brand"><span class="brand-mark small">A</span><div><strong>ASTRA</strong><small>ADMIN</small></div></div>
+          <div class="sidebar-brand"><span class="brand-mark small">A</span><div class="sidebar-brand-copy"><strong>ASTRA</strong><small>ADMIN</small></div><button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-label="Collapse navigation" aria-expanded="true">‹</button></div>
           <nav class="nav" aria-label="Admin sections">
-            <button class="nav-item" data-scroll-target="settings-section">Settings</button>
-            <button class="nav-item" data-scroll-target="analytics-section">Analytics</button>
+            <button class="nav-item" data-scroll-target="settings-section"><span class="nav-icon">⚙</span><span class="nav-label">Settings</span></button>
+            <button class="nav-item" data-scroll-target="analytics-section"><span class="nav-icon">◒</span><span class="nav-label">Analytics</span></button>
+            <button class="nav-item" data-scroll-target="monitoring-section"><span class="nav-icon">◉</span><span class="nav-label">Live monitor</span></button>
             <button class="nav-item active" data-scroll-target="overview-section">⌂ <span>Overview</span></button>
             <button class="nav-item" data-scroll-target="users-section">♙ <span>Users</span></button>
             <button class="nav-item" data-scroll-target="payments-section">¤ <span>Payments</span></button>
@@ -62,7 +63,18 @@
           <article class="card stat"><span>Pending payments</span><strong id="pending-payments">0</strong></article>
           <article class="card stat"><span>Failed payments</span><strong id="failed-payments">0</strong></article>
           <article class="card stat"><span>Revenue (KES)</span><strong id="revenue-kes">0</strong></article>
+          <article class="card stat live-stat"><span>Online now</span><strong id="online-users">0</strong><small>heartbeat &lt; 2 min</small></article>
+          <article class="card stat live-stat"><span>Active AI calls</span><strong id="active-ai-calls">0</strong><small>in progress</small></article>
+          <article class="card stat live-stat"><span>Active today</span><strong id="active-users-today">0</strong><small>unique users</small></article>
         </div>
+        <section id="monitoring-section" class="card section">
+          <div class="section-heading"><div><p class="eyebrow">LIVE OPERATIONS</p><h2>Who is using Astra now</h2><p class="muted section-help">Online status refreshes with the dashboard. AI calls disappear when completed.</p></div><span id="live-updated" class="muted"></span></div>
+          <div class="monitor-grid">
+            <div><h3>Online users</h3><div class="table-wrap"><table><thead><tr><th>User</th><th>Platform</th><th>Last seen</th></tr></thead><tbody id="online-body"></tbody></table></div></div>
+            <div><h3>Active AI calls</h3><div class="table-wrap"><table><thead><tr><th>User</th><th>Study action</th><th>Started</th></tr></thead><tbody id="calls-body"></tbody></table></div></div>
+          </div>
+          <h3 class="monitor-subheading">Most active users · last 30 days</h3><div class="table-wrap"><table><thead><tr><th>User</th><th>Study events</th><th>Credits used</th><th>Last activity</th></tr></thead><tbody id="leaders-body"></tbody></table></div>
+        </section>
         <section id="analytics-section" class="card section">
           <div class="section-heading"><div><p class="eyebrow">INSIGHTS</p><h2>Analytics snapshot</h2><p class="muted section-help">Trends from the users, payments, and usage currently loaded.</p></div></div>
           <div id="analytics-content" class="analytics-grid"><p class="muted">Loading analytics...</p></div>
@@ -119,6 +131,6 @@
         </section>
       </aside>
     </main>
-    <script src="app.js?v=admin-settings-1"></script>
+    <script src="app.js?v=live-monitoring-1"></script>
   </body>
 </html>

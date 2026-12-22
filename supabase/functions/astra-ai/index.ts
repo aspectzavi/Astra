@@ -105,6 +105,12 @@ Deno.serve(async (request) => {
 
     const providerKey = Deno.env.get("NVIDIA_API_KEY");
     if (!providerKey) return json({ error: "Astra AI is not configured yet." }, 503);
+    const { data: activity } = await historyClient.from("ai_call_activity").insert({
+      user_id: userData.user.id,
+      event_type: eventType,
+      model: Deno.env.get("NVIDIA_MODEL") ?? "nvidia/nemotron-3.5-bolt-e4b",
+      status: "active",
+    }).select("id").single();
     const providerResponse = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
       method: "POST",
       headers: { "Authorization": `Bearer ${providerKey}`, "Content-Type": "application/json" },
@@ -115,6 +121,12 @@ Deno.serve(async (request) => {
         max_tokens: 1024,
       }),
     });
+    if (activity?.id) {
+      await historyClient.from("ai_call_activity").update({
+        status: providerResponse.ok ? "completed" : "failed",
+        completed_at: new Date().toISOString(),
+      }).eq("id", activity.id);
+    }
     const providerBody = await providerResponse.json().catch(() => ({}));
     if (!providerResponse.ok) return json({ error: "Astra AI is temporarily unavailable." }, 502);
     if (validSessionId) {

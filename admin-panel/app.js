@@ -92,6 +92,16 @@ function renderAnalytics(data) {
 function settingValue(settings, key, fallback) { return settings.find((item) => item.key === key)?.value?.value ?? fallback; }
 function renderSettings(settings = []) { $("setting-free-trial").value = settingValue(settings, "free_trial_credits", 10); $("setting-referrer").value = settingValue(settings, "referral_referrer_credits", 50); $("setting-welcome").value = settingValue(settings, "referral_welcome_credits", 25); $("setting-ai-cost").value = settingValue(settings, "default_ai_credit_cost", 1); $("setting-maintenance").checked = Boolean(settingValue(settings, "maintenance_mode", false)); $("setting-message").value = settingValue(settings, "maintenance_message", ""); }
 
+function renderLiveMonitoring(live = {}) {
+  const online = live.onlineUsers || [];
+  const calls = live.activeAiCalls || [];
+  const leaders = live.mostActiveUsers || [];
+  $("online-body").innerHTML = online.map((item) => `<tr><td>${escapeHtml(item.profiles?.email || item.user_id)}</td><td>${escapeHtml(item.platform || "android")} ${item.app_version ? `<small class="muted">${escapeHtml(item.app_version)}</small>` : ""}</td><td>${formatDate(item.last_seen_at)}</td></tr>`).join("") || '<tr><td colspan="3" class="muted">No users online right now.</td></tr>';
+  $("calls-body").innerHTML = calls.map((item) => `<tr><td>${escapeHtml(item.profiles?.email || item.user_id)}</td><td>${escapeHtml(item.event_type)}</td><td>${formatDate(item.started_at)}</td></tr>`).join("") || '<tr><td colspan="3" class="muted">No active AI calls.</td></tr>';
+  $("leaders-body").innerHTML = leaders.map((item) => `<tr><td>${escapeHtml(item.email)}</td><td>${item.events}</td><td>${item.credits}</td><td>${formatDate(item.lastActivity)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No usage ranking yet.</td></tr>';
+  $("live-updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+}
+
 function openPlanEditor(plan) {
   $("plan-code").value = plan.code; $("plan-name").value = plan.name; $("plan-description").value = plan.description || "";
   $("plan-credits").value = plan.credits; $("plan-duration").value = plan.duration_days; $("plan-price").value = plan.price_kes; $("plan-active").checked = Boolean(plan.active);
@@ -151,6 +161,9 @@ async function loadDashboard() {
     $("pending-payments").textContent = data.stats.pendingPayments ?? 0;
     $("failed-payments").textContent = data.stats.failedPayments ?? 0;
     $("revenue-kes").textContent = Number(data.stats.revenueKes ?? 0).toLocaleString();
+    $("online-users").textContent = data.stats.onlineUsers ?? 0;
+    $("active-ai-calls").textContent = data.stats.activeAiCalls ?? 0;
+    $("active-users-today").textContent = data.stats.activeUsersToday ?? 0;
     renderUsers();
     $("usage-body").innerHTML = (data.recentUsage || []).map((event) => `<tr><td>${event.profiles?.email || event.user_id}</td><td>${event.event_type}</td><td>${event.credits_used}</td><td>${formatDate(event.created_at)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No usage recorded yet.</td></tr>';
     renderPayments(transactions);
@@ -158,6 +171,7 @@ async function loadDashboard() {
     renderAudit(data.auditLogs || []);
     renderAnalytics(data);
     renderSettings(data.settings || []);
+    renderLiveMonitoring(data.live || {});
     return true;
   } catch (error) {
     lastAdminError = error;
@@ -250,6 +264,23 @@ document.querySelectorAll("[data-scroll-target]").forEach((button) => button.add
   $("page-title").textContent = label === "Overview" ? "Operations dashboard" : `${label} management`;
 }));
 $("sidebar-admin-email").textContent = $("admin-email").textContent;
+const sidebar = document.querySelector(".sidebar");
+const sidebarToggle = $("sidebar-toggle");
+if (sidebarToggle && sidebar) {
+  const collapsed = localStorage.getItem("astra_admin_sidebar_collapsed") === "1";
+  sidebar.classList.toggle("collapsed", collapsed);
+  sidebar.parentElement.classList.toggle("sidebar-collapsed", collapsed);
+  sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+  sidebarToggle.textContent = collapsed ? "›" : "‹";
+  sidebarToggle.addEventListener("click", () => {
+    const next = !sidebar.classList.contains("collapsed");
+    sidebar.classList.toggle("collapsed", next);
+    sidebar.parentElement.classList.toggle("sidebar-collapsed", next);
+    localStorage.setItem("astra_admin_sidebar_collapsed", next ? "1" : "0");
+    sidebarToggle.setAttribute("aria-expanded", String(!next));
+    sidebarToggle.textContent = next ? "›" : "‹";
+  });
+}
 $("users-body").addEventListener("click", (event) => { const button = event.target.closest("button[data-view-user]"); if (button) openUserDrawer(button.dataset.viewUser); });
 document.querySelectorAll("[data-close-drawer]").forEach((element) => element.addEventListener("click", () => { $("user-drawer").hidden = true; }));
 $("sidebar-logout").addEventListener("click", () => { clearSession(); showDashboard(false); });
@@ -278,3 +309,4 @@ $("plan-form").addEventListener("submit", async (event) => {
 
 const existingSession = readSession();
 if (existingSession?.access_token) { $("admin-email").textContent = existingSession.user?.email || ""; $("sidebar-admin-email").textContent = $("admin-email").textContent; showDashboard(true); loadDashboard(); }
+setInterval(() => { if (!$("dashboard-view").hidden) loadDashboard(); }, 30000);

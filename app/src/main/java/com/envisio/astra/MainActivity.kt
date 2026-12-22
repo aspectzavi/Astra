@@ -26,6 +26,8 @@ import io.github.jan.supabase.auth.handleDeeplinks
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.envisio.astra.core.update.AstraRelease
 import com.envisio.astra.core.update.AstraUpdateManifest
@@ -38,6 +40,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var viewModel: HomeViewModel
     private lateinit var authViewModel: AuthViewModel
+    private var presenceJob: Job? = null
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -167,6 +170,25 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshPermissions(this)
         checkForUpdates(force = false)
+        startPresenceHeartbeat()
+    }
+
+    override fun onPause() {
+        presenceJob?.cancel()
+        presenceJob = null
+        super.onPause()
+    }
+
+    private fun startPresenceHeartbeat() {
+        presenceJob?.cancel()
+        presenceJob = lifecycleScope.launch {
+            while (true) {
+                if (authViewModel.uiState.value.isAuthenticated && authViewModel.uiState.value.isEmailVerified) {
+                    (application as AssistantApplication).container.accessClient.recordPresence()
+                }
+                delay(PRESENCE_INTERVAL_MS)
+            }
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -270,5 +292,6 @@ class MainActivity : ComponentActivity() {
         private const val KEY_LAST_CHECK = "last_check_at"
         private const val KEY_LAST_PROMPTED_VERSION = "last_prompted_version"
         private const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
+        private const val PRESENCE_INTERVAL_MS = 60 * 1000L
     }
 }

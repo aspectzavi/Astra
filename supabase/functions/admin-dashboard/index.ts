@@ -116,6 +116,27 @@ Deno.serve(async (request) => {
         .limit(20);
       if (usageError) throw usageError;
 
+      const [{ data: presence, error: presenceError }, { data: activeCalls, error: activeCallsError }, { data: usageForRanking, error: rankingError }] = await Promise.all([
+        client.from("user_presence").select("user_id,last_seen_at,app_version,platform,profiles(email)").gte("last_seen_at", new Date(Date.now() - 2 * 60 * 1000).toISOString()).order("last_seen_at", { ascending: false }),
+        client.from("ai_call_activity").select("id,user_id,event_type,model,started_at,profiles(email)").eq("status", "active").gte("started_at", new Date(Date.now() - 10 * 60 * 1000).toISOString()).order("started_at", { ascending: false }),
+        client.from("usage_events").select("user_id,event_type,credits_used,created_at").gte("created_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()).limit(5000),
+      ]);
+      if (presenceError || activeCallsError || rankingError) throw presenceError || activeCallsError || rankingError;
+
+      const ranking = new Map<string, { events: number; credits: number; lastActivity: string | null }>();
+      for (const event of usageForRanking ?? []) {
+        const row = ranking.get(event.user_id) ?? { events: 0, credits: 0, lastActivity: null };
+        row.events += 1;
+        row.credits += Number(event.credits_used ?? 0);
+        if (!row.lastActivity || event.created_at > row.lastActivity) row.lastActivity = event.created_at;
+        ranking.set(event.user_id, row);
+      }
+      const emailById = new Map((profiles ?? []).map((profile) => [profile.id, profile.email]));
+      const mostActiveUsers = [...ranking.entries()]
+        .sort(([, a], [, b]) => b.events - a.events || b.credits - a.credits)
+        .slice(0, 10)
+        .map(([userId, row]) => ({ userId, email: emailById.get(userId) ?? userId, ...row }));
+
       return json({
         stats: {
           totalUsers: totalUsers ?? 0,
@@ -126,6 +147,9 @@ Deno.serve(async (request) => {
           pendingPayments: (transactions ?? []).filter((item) => item.status === "pending").length,
           failedPayments: (transactions ?? []).filter((item) => ["failed", "cancelled"].includes(item.status)).length,
           revenueKes: (transactions ?? []).filter((item) => item.status === "success").reduce((sum, item) => sum + Number(item.amount_kes ?? 0), 0),
+          onlineUsers: presence?.length ?? 0,
+          activeAiCalls: activeCalls?.length ?? 0,
+          activeUsersToday: new Set((usageForRanking ?? []).filter((item) => item.created_at >= new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).map((item) => item.user_id)).size,
         },
         users: users ?? [],
         recentUsage: recentUsage ?? [],
@@ -133,6 +157,7 @@ Deno.serve(async (request) => {
         plans: plans ?? [],
         settings: settings ?? [],
         auditLogs: auditLogs ?? [],
+        live: { onlineUsers: presence ?? [], activeAiCalls: activeCalls ?? [], mostActiveUsers },
       });
     }
 
