@@ -20,7 +20,7 @@
         </form>
         <p id="login-error" class="error"></p>
         <p id="login-status" class="muted" role="status">Admin panel ready.</p>
-        <p class="build-note">Panel build user-operations-1</p>
+        <p class="build-note">Panel build admin-settings-1</p>
       </section>
       <aside id="user-drawer" class="drawer" hidden>
         <div class="drawer-backdrop" data-close-drawer></div>
@@ -36,6 +36,7 @@
         <aside class="sidebar">
           <div class="sidebar-brand"><span class="brand-mark small">A</span><div><strong>ASTRA</strong><small>ADMIN</small></div></div>
           <nav class="nav" aria-label="Admin sections">
+            <button class="nav-item" data-scroll-target="settings-section">Settings</button>
             <button class="nav-item" data-scroll-target="analytics-section">Analytics</button>
             <button class="nav-item active" data-scroll-target="overview-section">⌂ <span>Overview</span></button>
             <button class="nav-item" data-scroll-target="users-section">♙ <span>Users</span></button>
@@ -92,6 +93,14 @@
           <div class="section-heading"><div><p class="eyebrow">CONTROL LOG</p><h2>Admin audit log</h2><p class="muted section-help">Review account and credit actions made by administrators.</p></div></div>
           <div class="table-wrap"><table><thead><tr><th>Action</th><th>Admin</th><th>Target user</th><th>Time</th></tr></thead><tbody id="audit-body"></tbody></table></div>
         </section>
+        <section id="settings-section" class="card section">
+          <div class="section-heading"><div><p class="eyebrow">SYSTEM CONTROL</p><h2>Admin settings</h2><p class="muted section-help">Update platform defaults and maintenance messaging. Every change is audited.</p></div></div>
+          <form id="settings-form" class="settings-grid">
+            <label>Free trial credits<input id="setting-free-trial" type="number" min="0" /></label><label>Referral reward credits<input id="setting-referrer" type="number" min="0" /></label><label>Referral welcome credits<input id="setting-welcome" type="number" min="0" /></label><label>Default AI credit cost<input id="setting-ai-cost" type="number" min="0" /></label>
+            <label class="check-label"><input id="setting-maintenance" type="checkbox" /> Maintenance mode</label><label class="settings-wide">Maintenance message<textarea id="setting-message" rows="2"></textarea></label>
+            <div class="settings-wide"><button type="submit">Save settings</button><span id="settings-status" class="muted"></span></div>
+          </form>
+        </section>
         </div></div>
       </section>
       <aside id="plan-modal" class="modal" hidden>
@@ -110,6 +119,6 @@
         </section>
       </aside>
     </main>
-    <script src="app.js?v=user-operations-1"></script>
+    <script src="app.js?v=admin-settings-1"></script>
   </body>
 </html>

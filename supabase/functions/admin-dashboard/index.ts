@@ -79,6 +79,8 @@ Deno.serve(async (request) => {
         if (detailError) throw detailError;
         return json({ profile, subscriptions: subscriptions ?? [], ledger: ledger ?? [], usage: usage ?? [], payments: payments ?? [], referrals: referrals ?? [] });
       }
+      const { data: settings, error: settingsError } = await client.from("system_settings").select("key,value,updated_at").order("key");
+      if (settingsError) throw settingsError;
       const [{ count: totalUsers }, { count: verifiedUsers }, { count: activeSubscriptions }, { count: events }, { data: transactions }, { data: plans }, { data: auditLogs }] = await Promise.all([
         client.from("profiles").select("id", { count: "exact", head: true }),
         client.from("profiles").select("id", { count: "exact", head: true }).not("email_verified_at", "is", null),
@@ -129,6 +131,7 @@ Deno.serve(async (request) => {
         recentUsage: recentUsage ?? [],
         transactions: transactions ?? [],
         plans: plans ?? [],
+        settings: settings ?? [],
         auditLogs: auditLogs ?? [],
       });
     }
@@ -137,6 +140,19 @@ Deno.serve(async (request) => {
       const body = await request.json();
       const userId = String(body.userId ?? "");
       const action = String(body.action ?? "");
+      if (action === "update_setting") {
+        const allowed = new Set(["free_trial_credits", "referral_referrer_credits", "referral_welcome_credits", "default_ai_credit_cost", "maintenance_mode", "maintenance_message"]);
+        const key = String(body.key ?? "");
+        if (!allowed.has(key)) return json({ error: "Unknown setting." }, 400);
+        let value: number | boolean | string = body.value;
+        if (key === "maintenance_mode") value = Boolean(body.value);
+        else if (key === "maintenance_message") value = String(body.value ?? "").trim().slice(0, 240);
+        else { value = Number(body.value); if (!Number.isInteger(value) || value < 0 || value > 100000) return json({ error: "Enter a valid non-negative number." }, 400); }
+        const { error } = await client.from("system_settings").upsert({ key, value: { value }, updated_at: new Date().toISOString(), updated_by: adminId });
+        if (error) throw error;
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, action, details: { key, value } });
+        return json({ ok: true });
+      }
       if (action === "update_plan") {
         const code = String(body.code ?? "").trim();
         const name = String(body.name ?? "").trim();

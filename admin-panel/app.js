@@ -89,6 +89,9 @@ function renderAnalytics(data) {
   $("analytics-content").innerHTML = `<div class="analytics-card"><h3>Revenue by package</h3>${renderBars(Object.entries(packageTotals).map(([label, value]) => ({ label, value })), (value) => `KES ${value.toLocaleString()}`)}</div><div class="analytics-card"><h3>Payment status</h3>${renderBars(paymentItems)}</div><div class="analytics-card"><h3>User verification</h3>${renderBars([{ label: "Verified", value: verified }, { label: "Unverified", value: Math.max(users.length - verified, 0) }])}</div><div class="analytics-card"><h3>Credits by study event</h3>${renderBars(Object.entries(usageTotals).map(([label, value]) => ({ label, value })))}</div>`;
 }
 
+function settingValue(settings, key, fallback) { return settings.find((item) => item.key === key)?.value?.value ?? fallback; }
+function renderSettings(settings = []) { $("setting-free-trial").value = settingValue(settings, "free_trial_credits", 10); $("setting-referrer").value = settingValue(settings, "referral_referrer_credits", 50); $("setting-welcome").value = settingValue(settings, "referral_welcome_credits", 25); $("setting-ai-cost").value = settingValue(settings, "default_ai_credit_cost", 1); $("setting-maintenance").checked = Boolean(settingValue(settings, "maintenance_mode", false)); $("setting-message").value = settingValue(settings, "maintenance_message", ""); }
+
 function openPlanEditor(plan) {
   $("plan-code").value = plan.code; $("plan-name").value = plan.name; $("plan-description").value = plan.description || "";
   $("plan-credits").value = plan.credits; $("plan-duration").value = plan.duration_days; $("plan-price").value = plan.price_kes; $("plan-active").checked = Boolean(plan.active);
@@ -154,6 +157,7 @@ async function loadDashboard() {
     renderPlans(data.plans || []);
     renderAudit(data.auditLogs || []);
     renderAnalytics(data);
+    renderSettings(data.settings || []);
     return true;
   } catch (error) {
     lastAdminError = error;
@@ -249,6 +253,11 @@ $("sidebar-admin-email").textContent = $("admin-email").textContent;
 $("users-body").addEventListener("click", (event) => { const button = event.target.closest("button[data-view-user]"); if (button) openUserDrawer(button.dataset.viewUser); });
 document.querySelectorAll("[data-close-drawer]").forEach((element) => element.addEventListener("click", () => { $("user-drawer").hidden = true; }));
 $("sidebar-logout").addEventListener("click", () => { clearSession(); showDashboard(false); });
+$("settings-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); $("settings-status").textContent = "Saving…";
+  const values = { free_trial_credits: Number($("setting-free-trial").value), referral_referrer_credits: Number($("setting-referrer").value), referral_welcome_credits: Number($("setting-welcome").value), default_ai_credit_cost: Number($("setting-ai-cost").value), maintenance_mode: $("setting-maintenance").checked, maintenance_message: $("setting-message").value.trim() };
+  try { for (const [key, value] of Object.entries(values)) await callAdmin("", { method: "POST", body: JSON.stringify({ action: "update_setting", key, value }) }); $("settings-status").textContent = "Saved"; await loadDashboard(); } catch (error) { $("settings-status").textContent = error.message || "Unable to save settings."; }
+});
 $("users-body").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]"); if (!button) return;
   let amount;
