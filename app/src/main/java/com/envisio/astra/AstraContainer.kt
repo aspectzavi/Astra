@@ -17,6 +17,7 @@ import com.envisio.astra.core.update.UpdateChecker
 import com.envisio.astra.billing.AccessClient
 import com.envisio.astra.history.StudyHistoryClient
 import com.envisio.astra.referral.ReferralClient
+import com.envisio.astra.profile.ProfileClient
 import io.ktor.client.HttpClient
 
 class AstraContainer(private val context: Context) {
@@ -79,5 +80,9 @@ class AstraContainer(private val context: Context) {
 
     val referralClient: ReferralClient by lazy {
         ReferralClient(httpClient)
+    }
+
+    val profileClient: ProfileClient by lazy {
+        ProfileClient(httpClient)
     }
 }
