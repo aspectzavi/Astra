@@ -127,6 +127,8 @@ $("login-form").addEventListener("submit", async (event) => {
       }
       const reason = lastAdminError?.code === "admin_profile_missing"
         ? "the matching profile row is missing"
+        : lastAdminError?.code === "admin_profile_query_failed"
+          ? "the admin service cannot read the profiles table"
         : lastAdminError?.code === "admin_role_missing"
           ? "the profile role is not admin"
           : lastAdminError?.code === "admin_status_inactive"

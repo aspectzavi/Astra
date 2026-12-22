@@ -31,7 +31,12 @@ async function requireAdmin(request: Request) {
     .select("id,email,role,status")
     .eq("id", userData.user.id)
     .single();
-  if (profileError || !profile) {
+  if (profileError) {
+    const error = new Error("Forbidden");
+    (error as Error & { code?: string }).code = "admin_profile_query_failed";
+    throw error;
+  }
+  if (!profile) {
     const error = new Error("Forbidden");
     (error as Error & { code?: string }).code = "admin_profile_missing";
     throw error;
