@@ -50,6 +50,7 @@ table { width: 100%; border-collapse: collapse; min-width: 760px; } th, td { pad
 .sidebar.collapsed .sidebar-footer .nav-item { margin-top: 14px; }
 .live-stat { border-color: #5a3e79; }
 .live-stat small { display: block; margin-top: 5px; color: #8e7ba4; font-size: 11px; }
+.team-warning { margin-top: 18px; padding: 12px 14px; border: 1px solid #694c2d; border-radius: 10px; background: #302217; color: #ffd18d; font-size: 13px; }
 .monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
 .monitor-grid > div { min-width: 0; padding: 16px; border: 1px solid #3c3150; border-radius: 14px; background: #211a2c; }
 .monitor-grid h3, .monitor-subheading { margin: 0; font-size: 14px; }

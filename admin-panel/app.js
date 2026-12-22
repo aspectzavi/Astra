@@ -116,10 +116,18 @@ function renderUsers() {
       <td>${verified(user)}</td>
       <td>${user.subscription?.plan || "free"}</td>
       <td>${user.credits ?? 0}</td>
-      <td><span class="pill">${user.role || "user"}</span></td>
       <td><span class="pill ${user.status === "active" ? "good" : "warn"}">${user.status}</span></td>
-      <td class="row-actions"><button data-view-user="${user.id}">View</button><button data-action="${user.status === "active" ? "suspend" : "activate"}" data-user="${user.id}">${user.status === "active" ? "Suspend" : "Activate"}</button><button data-action="grant_credits" data-user="${user.id}">Add credits</button><button data-action="set_role" data-role="${user.role === "admin" ? "user" : "admin"}" data-user="${user.id}">${user.role === "admin" ? "Make user" : "Make admin"}</button></td>
+      <td class="row-actions"><button data-view-user="${user.id}">View</button><button data-action="${user.status === "active" ? "suspend" : "activate"}" data-user="${user.id}">${user.status === "active" ? "Suspend" : "Activate"}</button><button data-action="grant_credits" data-user="${user.id}">Add credits</button></td>
     </tr>`).join("") || '<tr><td colspan="8" class="muted">No users found.</td></tr>';
+}
+
+function renderTeam(team = []) {
+  const keys = ["manage_users", "manage_billing", "manage_packages", "manage_settings", "manage_team"];
+  $("team-body").innerHTML = team.map((member) => {
+    const name = [member.first_name, member.last_name].filter(Boolean).join(" ") || member.email;
+    const permissions = member.permissions || {};
+    return `<tr><td><strong>${escapeHtml(name)}</strong><br><small class="muted">${escapeHtml(member.email || "")}</small></td><td><span class="pill ${member.status === "active" ? "good" : "warn"}">${escapeHtml(member.status)}</span></td><td>${verified(member)}</td><td>${keys.filter((key) => permissions[key]).map((key) => `<span class="pill">${escapeHtml(key.replaceAll("_", " "))}</span>`).join(" ") || '<span class="muted">View only</span>'}</td><td><button class="team-edit" data-team='${escapeHtml(JSON.stringify(member))}'>Manage access</button></td></tr>`;
+  }).join("") || '<tr><td colspan="5" class="muted">No admin team members found.</td></tr>';
 }
 
 function selectedUserIds() { return [...document.querySelectorAll("[data-user-checkbox]:checked")].map((input) => input.dataset.userCheckbox); }
@@ -172,6 +180,7 @@ async function loadDashboard() {
     renderAnalytics(data);
     renderSettings(data.settings || []);
     renderLiveMonitoring(data.live || {});
+    renderTeam(data.team || []);
     return true;
   } catch (error) {
     lastAdminError = error;
@@ -298,6 +307,19 @@ $("users-body").addEventListener("click", async (event) => {
   catch (error) { $("dashboard-error").textContent = error.message; }
 });
 $("plans-body").addEventListener("click", (event) => { const button = event.target.closest(".plan-edit"); if (button) openPlanEditor(JSON.parse(button.dataset.plan)); });
+function openTeamEditor(member) {
+  $("team-user-id").value = member.id; $("team-member-label").textContent = member.email || member.id; $("team-role").value = member.role || "admin"; $("team-status").value = member.status || "active";
+  const permissions = member.permissions || {};
+  $("perm-users").checked = Boolean(permissions.manage_users); $("perm-billing").checked = Boolean(permissions.manage_billing); $("perm-packages").checked = Boolean(permissions.manage_packages); $("perm-settings").checked = Boolean(permissions.manage_settings); $("perm-team").checked = Boolean(permissions.manage_team);
+  $("team-error").textContent = ""; $("team-modal").hidden = false;
+}
+$("team-body").addEventListener("click", (event) => { const button = event.target.closest(".team-edit"); if (button) openTeamEditor(JSON.parse(button.dataset.team)); });
+document.querySelectorAll("[data-close-team]").forEach((element) => element.addEventListener("click", () => { $("team-modal").hidden = true; }));
+$("team-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); $("team-error").textContent = "Saving…";
+  const permissions = { view_dashboard: true, manage_users: $("perm-users").checked, manage_billing: $("perm-billing").checked, manage_packages: $("perm-packages").checked, manage_settings: $("perm-settings").checked, manage_team: $("perm-team").checked };
+  try { await callAdmin("", { method: "POST", body: JSON.stringify({ action: "update_team_member", userId: $("team-user-id").value, role: $("team-role").value, status: $("team-status").value, permissions }) }); $("team-modal").hidden = true; await loadDashboard(); } catch (error) { $("team-error").textContent = error.message || "Unable to update team access."; }
+});
 document.querySelectorAll("[data-close-plan]").forEach((element) => element.addEventListener("click", () => { $("plan-modal").hidden = true; }));
 $("plan-form").addEventListener("submit", async (event) => {
   event.preventDefault(); $("plan-error").textContent = "Saving…";

@@ -32,7 +32,7 @@ async function requireAdmin(request: Request) {
 
   const { data: profile, error: profileError } = await client
     .from("profiles")
-    .select("id,email,role,status")
+    .select("id,email,role,status,permissions")
     .eq("id", userData.user.id)
     .single();
   if (profileError) {
@@ -55,16 +55,18 @@ async function requireAdmin(request: Request) {
     (error as Error & { code?: string }).code = "admin_status_inactive";
     throw error;
   }
-  return { client, adminId: userData.user.id };
+  return { client, adminId: userData.user.id, permissions: profile.permissions ?? {} };
 }
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const { client, adminId } = await requireAdmin(request);
+    const { client, adminId, permissions } = await requireAdmin(request);
+    const can = (permission: string) => permissions.manage_team === true || permissions[permission] === true;
 
     if (request.method === "GET") {
+      if (!can("view_dashboard")) return json({ error: "Dashboard access is not enabled for this team member." }, 403);
       const requestedUserId = new URL(request.url).searchParams.get("userId");
       if (requestedUserId) {
         const [{ data: profile, error: profileError }, { data: subscriptions, error: subscriptionsError }, { data: ledger, error: ledgerError }, { data: usage, error: usageError }, { data: payments, error: paymentsError }, { data: referrals, error: referralsError }] = await Promise.all([
@@ -81,6 +83,8 @@ Deno.serve(async (request) => {
       }
       const { data: settings, error: settingsError } = await client.from("system_settings").select("key,value,updated_at").order("key");
       if (settingsError) throw settingsError;
+      const { data: team, error: teamError } = await client.from("profiles").select("id,email,first_name,last_name,role,status,permissions,email_verified_at,created_at,updated_at").order("role", { ascending: true }).order("created_at", { ascending: true });
+      if (teamError) throw teamError;
       const [{ count: totalUsers }, { count: verifiedUsers }, { count: activeSubscriptions }, { count: events }, { data: transactions }, { data: plans }, { data: auditLogs }] = await Promise.all([
         client.from("profiles").select("id", { count: "exact", head: true }),
         client.from("profiles").select("id", { count: "exact", head: true }).not("email_verified_at", "is", null),
@@ -156,6 +160,7 @@ Deno.serve(async (request) => {
         transactions: transactions ?? [],
         plans: plans ?? [],
         settings: settings ?? [],
+        team: can("manage_team") ? (team ?? []).filter((member) => member.role === "admin") : [],
         auditLogs: auditLogs ?? [],
         live: { onlineUsers: presence ?? [], activeAiCalls: activeCalls ?? [], mostActiveUsers },
       });
@@ -166,6 +171,7 @@ Deno.serve(async (request) => {
       const userId = String(body.userId ?? "");
       const action = String(body.action ?? "");
       if (action === "update_setting") {
+        if (!can("manage_settings")) return json({ error: "You do not have permission to change settings." }, 403);
         const allowed = new Set(["free_trial_credits", "referral_referrer_credits", "referral_welcome_credits", "default_ai_credit_cost", "maintenance_mode", "maintenance_message"]);
         const key = String(body.key ?? "");
         if (!allowed.has(key)) return json({ error: "Unknown setting." }, 400);
@@ -178,7 +184,23 @@ Deno.serve(async (request) => {
         await client.from("admin_audit_log").insert({ admin_user_id: adminId, action, details: { key, value } });
         return json({ ok: true });
       }
+      if (action === "update_team_member") {
+        if (!can("manage_team")) return json({ error: "You do not have permission to manage the team." }, 403);
+        if (userId === adminId) return json({ error: "You cannot change your own team access." }, 400);
+        const role = String(body.role ?? "user");
+        const status = String(body.status ?? "active");
+        const permissions = body.permissions && typeof body.permissions === "object" ? body.permissions : {};
+        if (!["admin", "user"].includes(role) || !["active", "suspended"].includes(status)) return json({ error: "Invalid team role or status." }, 400);
+        const allowedPermissions = ["view_dashboard", "manage_users", "manage_billing", "manage_packages", "manage_settings", "manage_team"];
+        const cleanPermissions = Object.fromEntries(allowedPermissions.map((key) => [key, Boolean(permissions[key])]));
+        if (role === "admin") cleanPermissions.view_dashboard = true;
+        const { error } = await client.from("profiles").update({ role, status, permissions: cleanPermissions, updated_at: new Date().toISOString() }).eq("id", userId);
+        if (error) throw error;
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: userId, action, details: { role, status, permissions: cleanPermissions } });
+        return json({ ok: true });
+      }
       if (action === "update_plan") {
+        if (!can("manage_packages")) return json({ error: "You do not have permission to manage packages." }, 403);
         const code = String(body.code ?? "").trim();
         const name = String(body.name ?? "").trim();
         const description = String(body.description ?? "").trim();
@@ -196,6 +218,7 @@ Deno.serve(async (request) => {
       }
       const bulkUserIds = Array.isArray(body.userIds) ? [...new Set(body.userIds.map((value: unknown) => String(value)).filter(Boolean))] : [];
       if (bulkUserIds.length) {
+        if (!can("manage_users")) return json({ error: "You do not have permission to manage users." }, 403);
         if (bulkUserIds.length > 200 || !["suspend", "activate", "grant_credits"].includes(action)) return json({ error: "Invalid bulk action or selection size." }, 400);
         if (action === "suspend" && bulkUserIds.includes(adminId)) return json({ error: "You cannot suspend your own admin account." }, 400);
         if (action === "grant_credits") {
@@ -211,13 +234,14 @@ Deno.serve(async (request) => {
         await client.from("admin_audit_log").insert({ admin_user_id: adminId, action: `bulk_${action}`, details: { userIds: bulkUserIds, amount: body.amount ?? null, count: bulkUserIds.length } });
         return json({ ok: true, count: bulkUserIds.length });
       }
-      if (!userId || !["suspend", "activate", "grant_credits", "set_role"].includes(action)) {
+      if (!userId || !["suspend", "activate", "grant_credits"].includes(action)) {
         return json({ error: "Invalid admin action" }, 400);
       }
 
       if (userId === adminId && action === "suspend") return json({ error: "You cannot suspend your own admin account." }, 400);
 
       if (action === "grant_credits") {
+        if (!can("manage_billing")) return json({ error: "You do not have permission to grant credits." }, 403);
         const amount = Number(body.amount);
         if (!Number.isInteger(amount) || amount <= 0 || amount > 100000) {
           return json({ error: "Invalid credit amount" }, 400);
@@ -229,14 +253,8 @@ Deno.serve(async (request) => {
           reference_id: adminId,
         });
         if (error) throw error;
-      } else if (action === "set_role") {
-        const role = String(body.role ?? "user");
-        if (!["user", "admin"].includes(role) || (userId === adminId && role !== "admin")) {
-          return json({ error: "Invalid role change." }, 400);
-        }
-        const { error } = await client.from("profiles").update({ role, updated_at: new Date().toISOString() }).eq("id", userId);
-        if (error) throw error;
       } else {
+        if (!can("manage_users")) return json({ error: "You do not have permission to manage users." }, 403);
         const status = action === "suspend" ? "suspended" : "active";
         const { error } = await client.from("profiles").update({ status, updated_at: new Date().toISOString() }).eq("id", userId);
         if (error) throw error;
