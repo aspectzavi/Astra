@@ -12,17 +12,21 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-const adminClient = () => createClient(
-  Deno.env.get("SUPABASE_URL")!,
-  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-  { auth: { autoRefreshToken: false, persistSession: false } },
-);
-
 async function requireAdmin(request: Request) {
   const token = request.headers.get("Authorization")?.replace("Bearer ", "");
   if (!token) throw new Error("Unauthorized");
 
-  const client = adminClient();
+  // Use the signed-in admin session instead of depending on a service-role
+  // secret being present in the Edge Function environment. RLS policies grant
+  // active admins access to the dashboard tables.
+  const client = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_ANON_KEY")!,
+    {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { autoRefreshToken: false, persistSession: false },
+    },
+  );
   const { data: userData, error: userError } = await client.auth.getUser(token);
   if (userError || !userData.user) throw new Error("Unauthorized");
 
