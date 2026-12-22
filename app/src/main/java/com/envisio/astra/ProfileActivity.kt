@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.envisio.astra.billing.AccessSnapshot
+import com.envisio.astra.auth.AuthRepository
 import com.envisio.astra.profile.StudentProfile
 import com.envisio.astra.presentation.navigation.AstraDrawerContent
 import com.envisio.astra.presentation.theme.*
@@ -36,6 +37,7 @@ class ProfileActivity : ComponentActivity() {
             var profile by remember { mutableStateOf(StudentProfile(email = email)) }
             var access by remember { mutableStateOf<AccessSnapshot?>(null) }
             var editing by remember { mutableStateOf(false) }; var saving by remember { mutableStateOf(false) }; var message by remember { mutableStateOf("Loading account…") }
+            var changingPassword by remember { mutableStateOf(false) }; var passwordSaving by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
                 runCatching {
                     withContext(Dispatchers.IO) { profile = container.profileClient.load(); val result = container.accessClient.snapshot(); if (result is com.envisio.astra.core.util.AppResult.Success) access = result.data }
@@ -51,9 +53,11 @@ class ProfileActivity : ComponentActivity() {
                                 saving = true; scope.launch { runCatching { withContext(Dispatchers.IO) { container.profileClient.update(first, last, phone, school, level) } }.onSuccess { profile = it; editing = false; message = "Profile saved." }.onFailure { message = "Profile could not be saved." }; saving = false }
                             } else Button(onClick = { editing = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)) { Text("Edit student profile") }
                             Spacer(Modifier.height(12.dp))
+                            ProfileCard("Saved student information") { InfoRow("First name", profile.firstName?.ifBlank { "Not set" } ?: "Not set"); InfoRow("Last name", profile.lastName?.ifBlank { "Not set" } ?: "Not set"); InfoRow("Phone", profile.phone?.ifBlank { "Not set" } ?: "Not set"); InfoRow("School", profile.school?.ifBlank { "Not set" } ?: "Not set"); InfoRow("Class/course", profile.studyLevel?.ifBlank { "Not set" } ?: "Not set") }
+                            Spacer(Modifier.height(12.dp))
                             ProfileCard("Study account") { InfoRow("Plan", access?.plan ?: "free_trial"); InfoRow("Credits remaining", access?.credits?.toString() ?: "—"); InfoRow("Email status", if (profile.emailVerifiedAt != null) "Verified" else "Unverified"); InfoRow("Referral code", profile.referralCode ?: "Not available") }
                             Spacer(Modifier.height(12.dp))
-                            ProfileCard("Security & support") { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Security, null, tint = AccentPurple); Spacer(Modifier.width(8.dp)); Text("Reset your password from the sign-in screen.", color = TextSecondary, fontSize = 13.sp) }; Spacer(Modifier.height(8.dp)); Text("Your provider credentials are never stored on this device.", color = TextSecondary, fontSize = 13.sp) }
+                            ProfileCard("Security & support") { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Security, null, tint = AccentPurple); Spacer(Modifier.width(8.dp)); Text("Change your password securely inside Astra.", color = TextSecondary, fontSize = 13.sp) }; Spacer(Modifier.height(8.dp)); Button(onClick = { changingPassword = !changingPassword }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)) { Text(if (changingPassword) "Close password form" else "Change password") }; if (changingPassword) { Spacer(Modifier.height(10.dp)); PasswordEditor(passwordSaving) { newPassword -> passwordSaving = true; scope.launch { runCatching { withContext(Dispatchers.IO) { AuthRepository().updatePassword(newPassword) } }.onSuccess { message = "Password changed successfully."; changingPassword = false }.onFailure { message = "Password could not be changed. Sign in again and retry." }; passwordSaving = false } } }; Spacer(Modifier.height(8.dp)); Text("Forgot your password? Use Forgot password on the sign-in screen to receive a secure reset link.", color = TextSecondary, fontSize = 13.sp) }
                             if (message.isNotBlank()) Text(message, color = AccentPurple, modifier = Modifier.padding(top = 10.dp))
                             Text("Educational study assistant", color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 18.dp))
                         }
@@ -74,6 +78,7 @@ class ProfileActivity : ComponentActivity() {
     }
 
     @Composable private fun Field(label: String, value: String, change: (String) -> Unit) { OutlinedTextField(value, change, label = { Text(label) }, modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp), singleLine = true) }
+    @Composable private fun PasswordEditor(saving: Boolean, onSave: (String) -> Unit) { var password by remember { mutableStateOf("") }; var confirmation by remember { mutableStateOf("") }; Field("New password (8+ characters)", password) { password = it }; Field("Confirm new password", confirmation) { confirmation = it }; Button(onClick = { if (password.length >= 8 && password == confirmation) onSave(password) }, enabled = !saving && password.length >= 8 && password == confirmation, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)) { Text(if (saving) "Changing…" else "Save new password") } }
     @Composable private fun ProfileCard(title: String, body: @Composable () -> Unit) { Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MatteSurface)) { Column(Modifier.padding(18.dp)) { Text(title, color = TextPrimary, fontSize = 16.sp); Spacer(Modifier.height(10.dp)); body() } } }
     @Composable private fun InfoRow(label: String, value: String) { Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { Text(label, color = TextSecondary, fontSize = 13.sp); Text(value, color = TextPrimary, fontSize = 13.sp) } }
     companion object { const val EXTRA_EMAIL = "email" }

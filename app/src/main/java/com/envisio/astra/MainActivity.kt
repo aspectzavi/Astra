@@ -196,7 +196,10 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.data != null) {
             SupabaseClientProvider.client.handleDeeplinks(intent)
-            if (isRecoveryIntent(intent)) authViewModel.startPasswordUpdate()
+            if (isRecoveryIntent(intent)) {
+                authViewModel.startPasswordUpdate()
+                authViewModel.clearMessages()
+            }
         }
         if (intent.action == ACTION_REQUEST_PROJECTION) {
             launchScreenCaptureRequest()
@@ -215,8 +218,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun isRecoveryIntent(intent: android.content.Intent): Boolean =
-        intent.data?.toString()?.contains("type=recovery", ignoreCase = true) == true
+    private fun isRecoveryIntent(intent: android.content.Intent): Boolean {
+        val link = intent.data?.toString().orEmpty()
+        return link.contains("type=recovery", ignoreCase = true) ||
+            link.contains("type%3Drecovery", ignoreCase = true)
+    }
 
     private fun exportPdf(text: String) {
         val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
