@@ -2,18 +2,24 @@
 const SUPABASE_URL = "https://xsjdoveqifhnwgzjbumo.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gNdz8zwpxmkoDG1cT5kEcw_X7xt3Cc6";
 const ADMIN_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/admin-dashboard`;
-const loginStatus = () => document.getElementById("login-status");
-window.addEventListener("error", () => {
-  const status = document.getElementById("login-status");
-  if (status && !status.textContent.includes("Signing in")) {
-    status.textContent = "Panel script error. Refresh the page or disable browser extensions and try again.";
-  }
-});
-if (!window.supabase) {
-  loginStatus().textContent = "Authentication service failed to load. Check your internet connection and refresh.";
-  throw new Error("Supabase client failed to load");
+const AUTH_URL = `${SUPABASE_URL}/auth/v1/token?grant_type=password`;
+const SESSION_KEY = "astra_admin_session";
+const readSession = () => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch { return null; } };
+const saveSession = (session) => localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+const clearSession = () => localStorage.removeItem(SESSION_KEY);
+async function signIn(email, password) {
+  const response = await fetch(AUTH_URL, { method: "POST", headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) { const error = new Error(body.error_description || body.msg || body.message || "Authentication failed."); error.status = response.status; throw error; }
+  saveSession(body);
+  return body;
 }
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+function signInWithTimeout(email, password) {
+  return Promise.race([
+    signIn(email, password),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("Authentication timed out. Check your connection and try again.")), 15000)),
+  ]);
+}
 
 const $ = (id) => document.getElementById(id);
 let users = [];
@@ -25,7 +31,7 @@ function showDashboard(show) {
 }
 
 async function callAdmin(path = "", options = {}) {
-  const { data: { session } } = await supabase.auth.getSession();
+  const session = readSession();
   if (!session) throw new Error("Your admin session has expired.");
   const response = await fetch(`${ADMIN_FUNCTION_URL}${path}`, {
     ...options,
@@ -105,22 +111,12 @@ $("login-form").addEventListener("submit", async (event) => {
   $("login-status").textContent = "Signing in...";
   button.disabled = true;
   try {
-    const signIn = supabase.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
-    const { error } = await Promise.race([
-      signIn,
-      new Promise((resolve) => setTimeout(() => resolve({ error: new Error("Authentication timed out. Check your connection and try again.") }), 15000)),
-    ]);
-    if (error) {
-      const message = String(error.message || "").toLowerCase();
-      if (message.includes("confirm")) throw new Error("Confirm your email before signing in, then try again.");
-      throw new Error("Invalid email or password.");
-    }
-    const { data: { user } } = await supabase.auth.getUser();
-    $("admin-email").textContent = user?.email || "";
+    const session = await signInWithTimeout($("email").value.trim(), $("password").value);
+    $("admin-email").textContent = session.user?.email || $("email").value.trim();
     showDashboard(true);
     const loaded = await loadDashboard();
     if (!loaded) {
-      await supabase.auth.signOut();
+      clearSession();
       showDashboard(false);
       if (lastAdminError?.status === 500) {
         throw new Error("Your password was accepted, but the admin service is unavailable. The admin-dashboard function needs to be deployed and configured in Supabase.");
@@ -133,7 +129,12 @@ $("login-form").addEventListener("submit", async (event) => {
     $("login-status").textContent = "";
   } catch (error) {
     showDashboard(false);
-    $("login-error").textContent = error.message || "Unable to sign in. Try again.";
+    const message = String(error.message || "").toLowerCase();
+    $("login-error").textContent = message.includes("confirm")
+      ? "Confirm your email before signing in, then try again."
+      : error.status === 400 || message.includes("invalid")
+        ? "Invalid email or password."
+        : error.message || "Unable to sign in. Try again.";
     $("login-status").textContent = "";
   } finally {
     button.disabled = false;
@@ -142,7 +143,7 @@ $("login-form").addEventListener("submit", async (event) => {
 
 $("refresh").addEventListener("click", loadDashboard);
 $("user-filter").addEventListener("input", renderUsers);
-$("logout").addEventListener("click", async () => { await supabase.auth.signOut(); showDashboard(false); });
+$("logout").addEventListener("click", () => { clearSession(); showDashboard(false); });
 $("users-body").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]"); if (!button) return;
   let amount;
@@ -152,4 +153,5 @@ $("users-body").addEventListener("click", async (event) => {
   catch (error) { $("dashboard-error").textContent = error.message; }
 });
 
-supabase.auth.getSession().then(({ data: { session } }) => { if (session) { showDashboard(true); loadDashboard(); } });
+const existingSession = readSession();
+if (existingSession?.access_token) { $("admin-email").textContent = existingSession.user?.email || ""; showDashboard(true); loadDashboard(); }
