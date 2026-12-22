@@ -20,7 +20,7 @@
         </form>
         <p id="login-error" class="error"></p>
         <p id="login-status" class="muted" role="status">Admin panel ready.</p>
-        <p class="build-note">Panel build payment-operations-1</p>
+        <p class="build-note">Panel build analytics-1</p>
       </section>
       <aside id="user-drawer" class="drawer" hidden>
         <div class="drawer-backdrop" data-close-drawer></div>
@@ -36,6 +36,7 @@
         <aside class="sidebar">
           <div class="sidebar-brand"><span class="brand-mark small">A</span><div><strong>ASTRA</strong><small>ADMIN</small></div></div>
           <nav class="nav" aria-label="Admin sections">
+            <button class="nav-item" data-scroll-target="analytics-section">Analytics</button>
             <button class="nav-item active" data-scroll-target="overview-section">⌂ <span>Overview</span></button>
             <button class="nav-item" data-scroll-target="users-section">♙ <span>Users</span></button>
             <button class="nav-item" data-scroll-target="payments-section">¤ <span>Payments</span></button>
@@ -61,6 +62,10 @@
           <article class="card stat"><span>Failed payments</span><strong id="failed-payments">0</strong></article>
           <article class="card stat"><span>Revenue (KES)</span><strong id="revenue-kes">0</strong></article>
         </div>
+        <section id="analytics-section" class="card section">
+          <div class="section-heading"><div><p class="eyebrow">INSIGHTS</p><h2>Analytics snapshot</h2><p class="muted section-help">Trends from the users, payments, and usage currently loaded.</p></div></div>
+          <div id="analytics-content" class="analytics-grid"><p class="muted">Loading analytics...</p></div>
+        </section>
 
         <section id="users-section" class="card section">
           <div class="section-heading"><div><p class="eyebrow">CUSTOMER ACCESS</p><h2>User accounts</h2><p class="muted section-help">View account history or manage access and credits.</p></div><input id="user-filter" class="filter" placeholder="Search by email" /></div>
@@ -104,6 +109,6 @@
         </section>
       </aside>
     </main>
-    <script src="app.js?v=payment-operations-1"></script>
+    <script src="app.js?v=analytics-1"></script>
   </body>
 </html>

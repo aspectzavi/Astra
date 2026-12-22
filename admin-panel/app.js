@@ -74,6 +74,21 @@ function renderPlans(plans = []) {
   $("plans-body").innerHTML = plans.map((plan) => `<tr><td><strong>${escapeHtml(plan.name)}</strong><br><small class="muted">${escapeHtml(plan.code)}</small></td><td>${escapeHtml(plan.description)}</td><td>${plan.credits}</td><td>${plan.duration_days} days</td><td>KES ${Number(plan.price_kes ?? 0).toLocaleString()}</td><td><span class="pill ${plan.active ? "good" : "warn"}">${plan.active ? "Active" : "Hidden"}</span></td><td><button class="secondary plan-edit" data-plan='${escapeHtml(JSON.stringify(plan))}'>Edit</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">No packages configured.</td></tr>';
 }
 
+function renderBars(items, formatter = (value) => value) {
+  const max = Math.max(...items.map((item) => item.value), 1);
+  return items.map((item) => `<div class="bar-row"><div class="bar-label"><span>${escapeHtml(item.label)}</span><strong>${formatter(item.value)}</strong></div><div class="bar-track"><i style="width:${Math.max((item.value / max) * 100, item.value ? 4 : 0)}%"></i></div></div>`).join("") || '<p class="muted">No data yet.</p>';
+}
+
+function renderAnalytics(data) {
+  const paymentItems = ["success", "pending", "failed", "cancelled"].map((status) => ({ label: status, value: transactions.filter((item) => item.status === status).length })).filter((item) => item.value);
+  const packageTotals = {};
+  transactions.filter((item) => item.status === "success").forEach((item) => { packageTotals[item.plan_code] = (packageTotals[item.plan_code] || 0) + Number(item.amount_kes || 0); });
+  const usageTotals = {};
+  (data.recentUsage || []).forEach((item) => { usageTotals[item.event_type] = (usageTotals[item.event_type] || 0) + Number(item.credits_used || 0); });
+  const verified = users.filter((user) => user.email_verified_at).length;
+  $("analytics-content").innerHTML = `<div class="analytics-card"><h3>Revenue by package</h3>${renderBars(Object.entries(packageTotals).map(([label, value]) => ({ label, value })), (value) => `KES ${value.toLocaleString()}`)}</div><div class="analytics-card"><h3>Payment status</h3>${renderBars(paymentItems)}</div><div class="analytics-card"><h3>User verification</h3>${renderBars([{ label: "Verified", value: verified }, { label: "Unverified", value: Math.max(users.length - verified, 0) }])}</div><div class="analytics-card"><h3>Credits by study event</h3>${renderBars(Object.entries(usageTotals).map(([label, value]) => ({ label, value })))}</div>`;
+}
+
 function openPlanEditor(plan) {
   $("plan-code").value = plan.code; $("plan-name").value = plan.name; $("plan-description").value = plan.description || "";
   $("plan-credits").value = plan.credits; $("plan-duration").value = plan.duration_days; $("plan-price").value = plan.price_kes; $("plan-active").checked = Boolean(plan.active);
@@ -135,6 +150,7 @@ async function loadDashboard() {
     renderPayments(transactions);
     renderPlans(data.plans || []);
     renderAudit(data.auditLogs || []);
+    renderAnalytics(data);
     return true;
   } catch (error) {
     lastAdminError = error;
