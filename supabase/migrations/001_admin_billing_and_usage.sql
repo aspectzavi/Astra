@@ -136,3 +136,10 @@ drop policy if exists audit_admin_write on public.admin_audit_log;
 create policy audit_admin_write on public.admin_audit_log for insert with check (public.is_admin());
 
 grant select on public.user_credit_balances to authenticated;
+-- Required for the admin Edge Function when it uses the authenticated session
+-- with RLS policies. Policies still control which rows admins can access.
+grant select, insert, update, delete on public.profiles to authenticated;
+grant select, insert, update, delete on public.subscriptions to authenticated;
+grant select, insert, update, delete on public.credit_ledger to authenticated;
+grant select, insert, update, delete on public.usage_events to authenticated;
+grant select, insert on public.admin_audit_log to authenticated;
