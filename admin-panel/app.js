@@ -291,7 +291,13 @@ document.querySelectorAll("[data-scroll-target]").forEach((button) => button.add
   $("page-title").textContent = label === "Overview" ? "Operations dashboard" : `${label} management`;
 }));
 function showScreen(targetId) {
-  ["overview-section", "monitoring-section", "analytics-section", "users-section", "team-section", "payments-section", "usage-section", "plans-section", "audit-section", "settings-section"].forEach((id) => { const screen = document.getElementById(id); if (screen) screen.hidden = id !== targetId; });
+  ["overview-section", "monitoring-section", "analytics-section", "users-section", "team-section", "payments-section", "usage-section", "plans-section", "audit-section", "settings-section"].forEach((id) => {
+    const screen = document.getElementById(id);
+    if (!screen) return;
+    const active = id === targetId;
+    screen.classList.toggle("is-active", active);
+    screen.hidden = !active;
+  });
 }
 function applyAdminPermissions(admin = {}) {
   const role = admin.role || "analyst";
