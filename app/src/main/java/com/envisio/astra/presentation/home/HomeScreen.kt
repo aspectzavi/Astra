@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Security
@@ -57,6 +58,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -115,7 +117,8 @@ fun HomeScreen(
     onOpenPayments: () -> Unit,
     onOpenProfile: () -> Unit,
     onOpenAbout: () -> Unit,
-    onOpenHistory: () -> Unit
+    onOpenHistory: () -> Unit,
+    onOpenBooks: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var isLanguageMenuExpanded by remember { mutableStateOf(false) }
@@ -135,65 +138,17 @@ fun HomeScreen(
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
-                ModalDrawerSheet(
-                    drawerContainerColor = MatteSurface,
-                    modifier = Modifier.width(320.dp)
-                ) {
-                    Spacer(Modifier.height(36.dp))
-                    Text("Astra AI", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp))
-                    Text("Your study assistant", color = TextSecondary, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-                    Spacer(Modifier.height(24.dp))
-                    NavigationDrawerItem(
-                        label = { Text("Study tools", color = TextPrimary, fontSize = 16.sp) },
-                        icon = { Icon(Icons.Default.School, contentDescription = null, tint = TextSecondary) },
-                        selected = true,
-                        onClick = { drawerScope.launch { drawerState.close() } },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Study history", color = TextPrimary, fontSize = 16.sp) },
-                        icon = { Icon(Icons.Default.History, contentDescription = null) },
-                        selected = false,
-                        onClick = { drawerScope.launch { drawerState.close() }; onOpenHistory() },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Settings & permissions", color = TextPrimary, fontSize = 16.sp) },
-                        icon = { Icon(Icons.Default.Security, contentDescription = null, tint = TextSecondary) },
-                        selected = false,
-                        onClick = { drawerScope.launch { drawerState.close() }; onOpenSettings() },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Payments", color = TextPrimary, fontSize = 16.sp) },
-                        icon = { Icon(Icons.Default.Payment, contentDescription = null) },
-                        selected = false,
-                        onClick = { drawerScope.launch { drawerState.close() }; onOpenPayments() },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("Profile & account", color = TextPrimary, fontSize = 16.sp) },
-                        icon = { Icon(Icons.Default.AccountCircle, contentDescription = null) },
-                        selected = false,
-                        onClick = { drawerScope.launch { drawerState.close() }; onOpenProfile() },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("About Astra", color = TextPrimary, fontSize = 16.sp) },
-                        icon = { Icon(Icons.Default.Info, contentDescription = null) },
-                        selected = false,
-                        onClick = { drawerScope.launch { drawerState.close() }; onOpenAbout() },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    NavigationDrawerItem(
-                        label = { Text("Sign out", color = TextPrimary, fontSize = 16.sp) },
-                        icon = { Icon(Icons.Default.Lock, contentDescription = null, tint = TextSecondary) },
-                        selected = false,
-                        onClick = { drawerScope.launch { drawerState.close() }; onSignOut() },
-                        modifier = Modifier.padding(horizontal = 12.dp)
-                    )
-                }
+                com.envisio.astra.presentation.navigation.AstraDrawerContent(
+                    onClose = { drawerScope.launch { drawerState.close() } },
+                    onOpenStudy = { drawerScope.launch { drawerState.close() } },
+                    onOpenSettings = onOpenSettings,
+                    onOpenPayments = onOpenPayments,
+                    onOpenProfile = onOpenProfile,
+                    onOpenAbout = onOpenAbout,
+                    onSignOut = onSignOut,
+                    onOpenHistory = onOpenHistory,
+                    onOpenBooks = onOpenBooks
+                )
             }
         ) {
             Scaffold(
@@ -207,6 +162,33 @@ fun HomeScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(20.dp)
             ) {
+                ProfessionalHomeContent(
+                    uiState = uiState,
+                    authEmail = authEmail,
+                    onOpenMenu = { drawerScope.launch { drawerState.open() } },
+                    onSignOut = onSignOut,
+                    onStartAssistant = onStartAssistant,
+                    onStopAssistant = onStopAssistant,
+                    onOpenPayments = onOpenPayments,
+                    onOpenProfile = onOpenProfile,
+                    onOpenHistory = onOpenHistory,
+                    onImportPdf = onImportPdf,
+                    onTakeStudyPhoto = onTakeStudyPhoto,
+                    onAskAboutPhoto = onAskAboutPhoto,
+                    onAskAboutPdf = onAskAboutPdf,
+                    onGeneratePracticeQuiz = onGeneratePracticeQuiz,
+                    onSelectQuizFormat = onSelectQuizFormat,
+                    onAskTutor = onAskTutor,
+                    onUpdateNotes = onUpdateNotes,
+                    onPickStudyImage = onPickStudyImage,
+                    onExportPdf = onExportPdf,
+                    onSelectQuizCaptureMode = onSelectQuizCaptureMode,
+                    onRequestAccessibilityPermission = onRequestAccessibilityPermission
+                )
+
+                // Retained below for the existing Settings-related composables;
+                // the professional dashboard above is the only visible home layout.
+                if (false) {
                 // Top navigation and primary assistant action
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -609,6 +591,163 @@ fun HomeScreen(
 }
 }
 
+}
+
+@Composable
+private fun ProfessionalHomeContent(
+    uiState: HomeUiState,
+    authEmail: String,
+    onOpenMenu: () -> Unit,
+    onSignOut: () -> Unit,
+    onStartAssistant: () -> Unit,
+    onStopAssistant: () -> Unit,
+    onOpenPayments: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onImportPdf: () -> Unit,
+    onTakeStudyPhoto: () -> Unit,
+    onAskAboutPhoto: (String) -> Unit,
+    onAskAboutPdf: (String) -> Unit,
+    onGeneratePracticeQuiz: () -> Unit,
+    onSelectQuizFormat: (QuizFormat) -> Unit,
+    onAskTutor: (String) -> Unit,
+    onUpdateNotes: (String) -> Unit,
+    onPickStudyImage: () -> Unit,
+    onExportPdf: () -> Unit,
+    onSelectQuizCaptureMode: (QuizCaptureMode) -> Unit,
+    onRequestAccessibilityPermission: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onOpenMenu) {
+            Icon(Icons.Default.Menu, contentDescription = "Open menu", tint = TextPrimary)
+        }
+        Surface(Modifier.size(42.dp), CircleShape, color = AccentPurple) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("A", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Astra", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Student study workspace", color = TextSecondary, fontSize = 12.sp)
+        }
+        IconButton(onClick = onOpenProfile) {
+            Icon(Icons.Default.AccountCircle, contentDescription = "Open profile", tint = AccentPurple)
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+
+    Card(
+        Modifier.fillMaxWidth().border(1.dp, AccentPurple, RoundedCornerShape(20.dp)),
+        colors = CardDefaults.cardColors(containerColor = MatteSurfaceVariant),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text("Learn with clarity", color = TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text(
+                "Scan questions, study PDFs, practise quizzes, and get step-by-step tutoring in one place.",
+                color = TextSecondary, fontSize = 13.sp, lineHeight = 19.sp
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(Modifier.size(10.dp), CircleShape, color = if (uiState.isServiceRunning) AccentPurple else TextSecondary) {}
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (uiState.isServiceRunning) "Assistant is active over other apps" else "Assistant is ready to start",
+                    color = if (uiState.isServiceRunning) AccentPurple else TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = if (uiState.isServiceRunning) onStopAssistant else onStartAssistant,
+                Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = if (uiState.isServiceRunning) ErrorRed else AccentPurple),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(if (uiState.isServiceRunning) Icons.Default.Stop else Icons.Default.PlayArrow, null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (uiState.isServiceRunning) "Stop screen assistant" else "Start screen assistant", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DashboardMetric("Credits", if (uiState.isAccessLoading) "…" else uiState.credits.toString(), Modifier.weight(1f))
+        DashboardMetric("Plan", uiState.accessPlan.replace('_', ' '), Modifier.weight(1f))
+        DashboardMetric("Mode", if (uiState.quizCaptureMode == QuizCaptureMode.AUTOMATIC) "Auto" else "Manual", Modifier.weight(1f))
+    }
+
+    Spacer(Modifier.height(18.dp))
+    Text("Quick actions", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DashboardAction(Icons.Default.Description, "PDF study", "Import and ask", onImportPdf, Modifier.weight(1f))
+        DashboardAction(Icons.Default.QuestionAnswer, "Photo notes", "Scan a page", onTakeStudyPhoto, Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DashboardAction(Icons.Default.School, "Practice", "Generate a quiz", onGeneratePracticeQuiz, Modifier.weight(1f))
+        DashboardAction(Icons.Default.History, "History", "Review sessions", onOpenHistory, Modifier.weight(1f))
+    }
+
+    Spacer(Modifier.height(18.dp))
+    AccessSummaryCard(uiState.credits, uiState.accessPlan, uiState.isAccessLoading, onOpenPayments)
+
+    Spacer(Modifier.height(18.dp))
+    Text("Study workspace", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+    PdfToolsCard(uiState, onImportPdf, onPickStudyImage, onTakeStudyPhoto, onAskAboutPdf, onAskAboutPhoto, onGeneratePracticeQuiz, onSelectQuizFormat, onAskTutor, onUpdateNotes, onExportPdf)
+
+    Spacer(Modifier.height(18.dp))
+    StudyBehaviorCard(uiState, onSelectQuizCaptureMode, onRequestAccessibilityPermission)
+
+    Spacer(Modifier.height(14.dp))
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MatteSurfaceVariant), shape = RoundedCornerShape(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.AccountCircle, null, tint = AccentPurple, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Signed in", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(authEmail, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+            }
+            TextButton(onClick = onSignOut) { Text("Sign out", color = TextSecondary, fontSize = 12.sp) }
+        }
+    }
+}
+
+@Composable
+private fun DashboardMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(modifier, color = MatteSurface, shape = RoundedCornerShape(12.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(label, color = TextSecondary, fontSize = 11.sp)
+            Spacer(Modifier.height(3.dp))
+            Text(value.replaceFirstChar { it.uppercase() }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun DashboardAction(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Card(modifier.clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MatteSurface), shape = RoundedCornerShape(14.dp)) {
+        Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = AccentPurple, modifier = Modifier.size(23.dp))
+            Spacer(Modifier.width(9.dp))
+            Column {
+                Text(title, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(subtitle, color = TextSecondary, fontSize = 10.sp)
+            }
+        }
+    }
+}
+
 @Composable
 private fun AccessSummaryCard(
     credits: Int,
@@ -694,8 +833,10 @@ private fun PdfToolsCard(
         colors = CardDefaults.cardColors(containerColor = MatteSurface),
         shape = RoundedCornerShape(16.dp)
     ) {
-    Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             var question by remember { mutableStateOf("") }
+            val hasStudyMaterial = state.pdfName != null || state.notes.isNotBlank() ||
+                state.photoStatus?.contains("ready", ignoreCase = true) == true
             Text("Study tools", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(5.dp))
             Text("Import a PDF, ask Astra about it, create practice questions, and export your notes.", color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
@@ -752,6 +893,47 @@ private fun PdfToolsCard(
                 OutlinedButton(onClick = onExport, enabled = !state.isPdfProcessing, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp)); Text("Export / share study notes", fontSize = 12.sp)
+                }
+            }
+            if (state.pdfName == null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Practice from your notes or photo", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (hasStudyMaterial) "Choose a format and generate a quiz from the material above."
+                    else "Add notes or a study photo first to unlock quizzes and exports.",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                Spacer(modifier = Modifier.height(7.dp))
+                var quizMenuExpanded by remember { mutableStateOf(false) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { quizMenuExpanded = true },
+                            enabled = !state.isPdfProcessing,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(state.quizFormat.label, fontSize = 11.sp) }
+                        DropdownMenu(expanded = quizMenuExpanded, onDismissRequest = { quizMenuExpanded = false }) {
+                            QuizFormat.values().forEach { format ->
+                                DropdownMenuItem(
+                                    text = { Text(format.label) },
+                                    onClick = { onSelectQuizFormat(format); quizMenuExpanded = false }
+                                )
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onQuiz,
+                        enabled = !state.isPdfProcessing && hasStudyMaterial,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Generate quiz", fontSize = 11.sp) }
+                }
+                if (hasStudyMaterial) {
+                    Spacer(modifier = Modifier.height(7.dp))
+                    OutlinedButton(onClick = onExport, enabled = !state.isPdfProcessing, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp)); Text("Export study workspace", fontSize = 12.sp)
+                    }
                 }
             }
             if (state.isPdfProcessing) {
