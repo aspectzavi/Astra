@@ -90,7 +90,15 @@ function renderAnalytics(data) {
   const usageTotals = {};
   (data.recentUsage || []).forEach((item) => { usageTotals[item.event_type] = (usageTotals[item.event_type] || 0) + Number(item.credits_used || 0); });
   const verified = users.filter((user) => user.email_verified_at).length;
-  $("analytics-content").innerHTML = `<div class="analytics-card"><h3>Revenue by package</h3>${renderBars(Object.entries(packageTotals).map(([label, value]) => ({ label, value })), (value) => `KES ${value.toLocaleString()}`)}</div><div class="analytics-card"><h3>Payment status</h3>${renderBars(paymentItems)}</div><div class="analytics-card"><h3>User verification</h3>${renderBars([{ label: "Verified", value: verified }, { label: "Unverified", value: Math.max(users.length - verified, 0) }])}</div><div class="analytics-card"><h3>Credits by study event</h3>${renderBars(Object.entries(usageTotals).map(([label, value]) => ({ label, value })))}</div>`;
+  const successfulPayments = transactions.filter((item) => item.status === "success").length;
+  const paymentConversion = transactions.length ? Math.round((successfulPayments / transactions.length) * 100) : 0;
+  const subscribed = users.filter((user) => user.subscription?.status === "active").length;
+  const totalCredits = users.reduce((sum, user) => sum + Number(user.credits || 0), 0);
+  const averageCredits = users.length ? Math.round(totalCredits / users.length) : 0;
+  const aiCalls = data.live?.aiUsage || [];
+  const modelTotals = {};
+  aiCalls.forEach((item) => { const model = item.model || "Unknown"; modelTotals[model] = (modelTotals[model] || 0) + 1; });
+  $("analytics-content").innerHTML = `<div class="analytics-summary"><article class="analytics-kpi"><span>Verification rate</span><strong>${users.length ? Math.round((verified / users.length) * 100) : 0}%</strong><small>${verified} of ${users.length} users</small></article><article class="analytics-kpi"><span>Subscription rate</span><strong>${users.length ? Math.round((subscribed / users.length) * 100) : 0}%</strong><small>${subscribed} active subscriptions</small></article><article class="analytics-kpi"><span>Payment conversion</span><strong>${paymentConversion}%</strong><small>${successfulPayments} successful payments</small></article><article class="analytics-kpi"><span>Average credits</span><strong>${averageCredits}</strong><small>${totalCredits.toLocaleString()} credits remaining</small></article><article class="analytics-kpi"><span>Revenue per payment</span><strong>KES ${successfulPayments ? Math.round((data.stats?.revenueKes || 0) / successfulPayments).toLocaleString() : 0}</strong><small>Successful payments only</small></article><article class="analytics-kpi"><span>AI calls · 30 days</span><strong>${data.stats?.aiCalls30d || 0}</strong><small>Cost: $${Number(data.stats?.aiCostUsd30d || 0).toFixed(2)}</small></article></div><div class="analytics-card"><h3>Revenue by package</h3>${renderBars(Object.entries(packageTotals).map(([label, value]) => ({ label, value })), (value) => `KES ${value.toLocaleString()}`)}</div><div class="analytics-card"><h3>Payment status</h3>${renderBars(paymentItems)}</div><div class="analytics-card"><h3>User verification</h3>${renderBars([{ label: "Verified", value: verified }, { label: "Unverified", value: Math.max(users.length - verified, 0) }])}</div><div class="analytics-card"><h3>Credits by study event</h3>${renderBars(Object.entries(usageTotals).map(([label, value]) => ({ label, value })))}</div><div class="analytics-card"><h3>AI calls by model</h3>${renderBars(Object.entries(modelTotals).map(([label, value]) => ({ label, value })))}</div>`;
 }
 
 function settingValue(settings, key, fallback) { return settings.find((item) => item.key === key)?.value?.value ?? fallback; }
@@ -282,14 +290,17 @@ $("export-payments").addEventListener("click", () => {
   const csv = [headers.join(","), ...transactions.map((item) => headers.map((key) => `"${String(item[key] ?? "").replaceAll('"', '""')}"`).join(","))].join("\n");
   const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); link.download = `astra-payments-${new Date().toISOString().slice(0, 10)}.csv`; link.click(); URL.revokeObjectURL(link.href);
 });
-document.querySelectorAll("[data-scroll-target]").forEach((button) => button.addEventListener("click", () => {
+document.querySelector(".nav")?.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-scroll-target]");
+  if (!button) return;
+  event.preventDefault();
   showScreen(button.dataset.scrollTarget);
   document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
   button.classList.add("active");
-  const label = button.querySelector("span")?.textContent || button.textContent.trim();
+  const label = button.querySelector(".nav-label")?.textContent || button.querySelector("span")?.textContent || button.textContent.trim();
   $("current-section").textContent = label.toUpperCase();
   $("page-title").textContent = label === "Overview" ? "Operations dashboard" : `${label} management`;
-}));
+});
 function showScreen(targetId) {
   ["overview-section", "monitoring-section", "analytics-section", "users-section", "team-section", "payments-section", "usage-section", "plans-section", "audit-section", "settings-section"].forEach((id) => {
     const screen = document.getElementById(id);
