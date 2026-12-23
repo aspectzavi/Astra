@@ -36,13 +36,25 @@ Deno.serve(async (request) => {
     }
     if (eventName !== "charge.success") return json({ ok: true, ignored: true });
     if (!userId || !planCode) return json({ ok: false, message: "Invalid payment metadata" }, 400);
-    const { data: plan, error: planError } = await client.from("plans")
-      .select("code,credits,duration_days,price_kes,active")
-      .eq("code", planCode)
-      .eq("active", true)
-      .maybeSingle();
     const paidAmountKes = Number(data.amount) / 100;
-    if (planError || !plan || !Number.isFinite(paidAmountKes) || paidAmountKes !== Number(plan.price_kes)) {
+    let plan: { code: string; credits: number; duration_days: number; price_kes: number; active: boolean } | null = null;
+    if (planCode === "custom") {
+      const { data: setting, error: settingError } = await client.from("system_settings").select("value").eq("key", "custom_credits_per_kes").maybeSingle();
+      const rate = Number(setting?.value?.value ?? 1.5);
+      const credits = Math.floor(paidAmountKes * rate);
+      const metadataCredits = Number(metadata.credits);
+      if (!settingError && Number.isFinite(paidAmountKes) && Number.isFinite(rate) && credits >= 1 && metadataCredits === credits) {
+        plan = { code: "custom", credits, duration_days: 30, price_kes: paidAmountKes, active: true };
+      }
+    } else {
+      const { data: packagePlan, error: planError } = await client.from("plans")
+        .select("code,credits,duration_days,price_kes,active")
+        .eq("code", planCode)
+        .eq("active", true)
+        .maybeSingle();
+      if (!planError && packagePlan && Number.isFinite(paidAmountKes) && paidAmountKes === Number(packagePlan.price_kes)) plan = packagePlan;
+    }
+    if (!plan) {
       return json({ ok: false, message: "Invalid payment package or amount" }, 400);
     }
     await client.from("payment_transactions").upsert({

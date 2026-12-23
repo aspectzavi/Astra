@@ -16,17 +16,21 @@ async function requireAdmin(request: Request) {
   const token = request.headers.get("Authorization")?.replace("Bearer ", "");
   if (!token) throw new Error("Unauthorized");
 
-  // Use the signed-in admin session instead of depending on a service-role
-  // secret being present in the Edge Function environment. RLS policies grant
-  // active admins access to the dashboard tables.
-  const authClient = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_ANON_KEY")!,
-    {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { autoRefreshToken: false, persistSession: false },
-    },
-  );
+  const url = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!url || !serviceKey || !anonKey) throw new Error("Admin service is not configured.");
+
+  // Keep dashboard reads on the service-role client, but authenticate and read
+  // the current profile through the user's own RLS policy. This prevents a
+  // misconfigured service key from making a valid admin appear unlinked.
+  const client = createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const authClient = createClient(url, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
   const { data: userData, error: userError } = await authClient.auth.getUser(token);
   if (userError || !userData.user) throw new Error("Unauthorized");
 
@@ -34,8 +38,15 @@ async function requireAdmin(request: Request) {
     .from("profiles")
     .select("id,email,role,status,permissions,mfa_required")
     .eq("id", userData.user.id)
-    .single();
+    .maybeSingle();
   if (profileError) {
+    console.error("admin profile query failed", {
+      code: profileError.code,
+      message: profileError.message,
+      details: profileError.details,
+      hint: profileError.hint,
+      userId: userData.user.id,
+    });
     const error = new Error("Forbidden");
     (error as Error & { code?: string }).code = "admin_profile_query_failed";
     throw error;
@@ -56,11 +67,6 @@ async function requireAdmin(request: Request) {
     (error as Error & { code?: string }).code = "admin_status_inactive";
     throw error;
   }
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!serviceKey) throw new Error("Admin service is not configured.");
-  const client = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
   return {
     client,
     authClient,
@@ -140,24 +146,25 @@ Deno.serve(async (request) => {
         subscription: (subscriptions ?? []).find((item) => item.user_id === profile.id) ?? null,
         credits: (balances ?? []).find((item) => item.user_id === profile.id)?.credits ?? 0,
       }));
+      const emailById = new Map((profiles ?? []).map((profile) => [profile.id, profile.email]));
 
       const { data: recentUsage, error: usageError } = await client
         .from("usage_events")
-        .select("id,user_id,event_type,credits_used,created_at,profiles(email)")
+        .select("id,user_id,event_type,credits_used,created_at")
         .order("created_at", { ascending: false })
         .limit(20);
       if (usageError) throw usageError;
 
       const [{ data: presence, error: presenceError }, { data: activeCalls, error: activeCallsError }, { data: usageForRanking, error: rankingError }] = await Promise.all([
-        client.from("user_presence").select("user_id,last_seen_at,app_version,platform,profiles(email)").gte("last_seen_at", new Date(Date.now() - 2 * 60 * 1000).toISOString()).order("last_seen_at", { ascending: false }),
-        client.from("ai_call_activity").select("id,user_id,event_type,model,started_at,profiles(email)").eq("status", "active").gte("started_at", new Date(Date.now() - 10 * 60 * 1000).toISOString()).order("started_at", { ascending: false }),
+        client.from("user_presence").select("user_id,last_seen_at,app_version,platform").gte("last_seen_at", new Date(Date.now() - 2 * 60 * 1000).toISOString()).order("last_seen_at", { ascending: false }),
+        client.from("ai_call_activity").select("id,user_id,event_type,model,started_at").eq("status", "active").gte("started_at", new Date(Date.now() - 10 * 60 * 1000).toISOString()).order("started_at", { ascending: false }),
         client.from("usage_events").select("user_id,event_type,credits_used,created_at").gte("created_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()).limit(5000),
       ]);
       if (presenceError || activeCallsError || rankingError) throw presenceError || activeCallsError || rankingError;
 
       const { data: aiUsage, error: aiUsageError } = await client
         .from("ai_call_activity")
-        .select("user_id,event_type,model,status,cost_usd,started_at,completed_at,profiles(email)")
+        .select("user_id,event_type,model,status,cost_usd,started_at,completed_at")
         .gte("started_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
         .order("started_at", { ascending: false })
         .limit(5000);
@@ -171,7 +178,6 @@ Deno.serve(async (request) => {
         if (!row.lastActivity || event.created_at > row.lastActivity) row.lastActivity = event.created_at;
         ranking.set(event.user_id, row);
       }
-      const emailById = new Map((profiles ?? []).map((profile) => [profile.id, profile.email]));
       const mostActiveUsers = [...ranking.entries()]
         .sort(([, a], [, b]) => b.events - a.events || b.credits - a.credits)
         .slice(0, 10)
@@ -195,14 +201,19 @@ Deno.serve(async (request) => {
           activeUsersToday: new Set((usageForRanking ?? []).filter((item) => item.created_at >= new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).map((item) => item.user_id)).size,
         },
         users: users ?? [],
-        recentUsage: recentUsage ?? [],
+        recentUsage: (recentUsage ?? []).map((item) => ({ ...item, profiles: { email: emailById.get(item.user_id) ?? null } })),
         transactions: transactions ?? [],
         plans: plans ?? [],
         planHistory: planHistory ?? [],
         settings: settings ?? [],
         team: can("manage_team") ? (team ?? []) : [],
         auditLogs: auditLogs ?? [],
-        live: { onlineUsers: presence ?? [], activeAiCalls: activeCalls ?? [], mostActiveUsers, aiUsage: aiUsage ?? [] },
+        live: {
+          onlineUsers: (presence ?? []).map((item) => ({ ...item, profiles: { email: emailById.get(item.user_id) ?? null } })),
+          activeAiCalls: (activeCalls ?? []).map((item) => ({ ...item, profiles: { email: emailById.get(item.user_id) ?? null } })),
+          mostActiveUsers,
+          aiUsage: (aiUsage ?? []).map((item) => ({ ...item, profiles: { email: emailById.get(item.user_id) ?? null } })),
+        },
         admin: { role, mfaRequired, permissions },
       });
     }
@@ -213,13 +224,13 @@ Deno.serve(async (request) => {
       const action = String(body.action ?? "");
       if (action === "update_setting") {
         if (!can("manage_settings")) return json({ error: "You do not have permission to change settings." }, 403);
-        const allowed = new Set(["free_trial_credits", "referral_referrer_credits", "referral_welcome_credits", "default_ai_credit_cost", "maintenance_mode", "maintenance_message"]);
+        const allowed = new Set(["free_trial_credits", "referral_referrer_credits", "referral_welcome_credits", "default_ai_credit_cost", "custom_credits_per_kes", "maintenance_mode", "maintenance_message"]);
         const key = String(body.key ?? "");
         if (!allowed.has(key)) return json({ error: "Unknown setting." }, 400);
         let value: number | boolean | string = body.value;
         if (key === "maintenance_mode") value = Boolean(body.value);
         else if (key === "maintenance_message") value = String(body.value ?? "").trim().slice(0, 240);
-        else { value = Number(body.value); if (!Number.isInteger(value) || value < 0 || value > 100000) return json({ error: "Enter a valid non-negative number." }, 400); }
+        else { value = Number(body.value); const validRate = key === "custom_credits_per_kes" ? Number.isFinite(value) && value >= 0.01 && value <= 100 : Number.isInteger(value) && value >= 0 && value <= 100000; if (!validRate) return json({ error: "Enter a valid non-negative number." }, 400); }
         const { error } = await client.from("system_settings").upsert({ key, value: { value }, updated_at: new Date().toISOString(), updated_by: adminId });
         if (error) throw error;
         await client.from("admin_audit_log").insert({ admin_user_id: adminId, action, details: { key, value } });

@@ -102,7 +102,7 @@ function renderAnalytics(data) {
 }
 
 function settingValue(settings, key, fallback) { return settings.find((item) => item.key === key)?.value?.value ?? fallback; }
-function renderSettings(settings = []) { $("setting-free-trial").value = settingValue(settings, "free_trial_credits", 10); $("setting-referrer").value = settingValue(settings, "referral_referrer_credits", 50); $("setting-welcome").value = settingValue(settings, "referral_welcome_credits", 25); $("setting-ai-cost").value = settingValue(settings, "default_ai_credit_cost", 1); $("setting-maintenance").checked = Boolean(settingValue(settings, "maintenance_mode", false)); $("setting-message").value = settingValue(settings, "maintenance_message", ""); }
+function renderSettings(settings = []) { $("setting-free-trial").value = settingValue(settings, "free_trial_credits", 10); $("setting-referrer").value = settingValue(settings, "referral_referrer_credits", 50); $("setting-welcome").value = settingValue(settings, "referral_welcome_credits", 25); $("setting-ai-cost").value = settingValue(settings, "default_ai_credit_cost", 1); $("setting-custom-rate").value = settingValue(settings, "custom_credits_per_kes", 1.5); $("setting-maintenance").checked = Boolean(settingValue(settings, "maintenance_mode", false)); $("setting-message").value = settingValue(settings, "maintenance_message", ""); }
 
 function renderLiveMonitoring(live = {}) {
   const online = live.onlineUsers || [];
@@ -345,7 +345,7 @@ document.querySelectorAll("[data-close-drawer]").forEach((element) => element.ad
 $("sidebar-logout").addEventListener("click", () => { clearSession(); showDashboard(false); });
 $("settings-form").addEventListener("submit", async (event) => {
   event.preventDefault(); $("settings-status").textContent = "Saving…";
-  const values = { free_trial_credits: Number($("setting-free-trial").value), referral_referrer_credits: Number($("setting-referrer").value), referral_welcome_credits: Number($("setting-welcome").value), default_ai_credit_cost: Number($("setting-ai-cost").value), maintenance_mode: $("setting-maintenance").checked, maintenance_message: $("setting-message").value.trim() };
+  const values = { free_trial_credits: Number($("setting-free-trial").value), referral_referrer_credits: Number($("setting-referrer").value), referral_welcome_credits: Number($("setting-welcome").value), default_ai_credit_cost: Number($("setting-ai-cost").value), custom_credits_per_kes: Number($("setting-custom-rate").value), maintenance_mode: $("setting-maintenance").checked, maintenance_message: $("setting-message").value.trim() };
   try { for (const [key, value] of Object.entries(values)) await callAdmin("", { method: "POST", body: JSON.stringify({ action: "update_setting", key, value }) }); $("settings-status").textContent = "Saved"; await loadDashboard(); } catch (error) { $("settings-status").textContent = error.message || "Unable to save settings."; }
 });
 $("users-body").addEventListener("click", async (event) => {

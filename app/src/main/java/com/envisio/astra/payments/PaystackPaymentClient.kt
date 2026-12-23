@@ -26,12 +26,27 @@ data class PaymentRequest(
 )
 
 @Serializable
+data class CustomPreviewRequest(
+    val email: String,
+    val amountKes: Double,
+    val preview: Boolean = true,
+)
+
+@Serializable
 data class PaymentResponse(
     val ok: Boolean = false,
     val status: String? = null,
     val message: String? = null,
     val reference: String? = null,
     val display_text: String? = null
+)
+
+@Serializable
+data class CustomPaymentPreview(
+    val ok: Boolean = false,
+    val credits: Int = 0,
+    val rate: Double = 1.5,
+    val message: String? = null,
 )
 
 @Serializable
@@ -54,6 +69,17 @@ data class PaymentTransaction(
 )
 
 class PaystackPaymentClient(private val httpClient: HttpClient) {
+    suspend fun previewCustomCredits(amountKes: Double): CustomPaymentPreview {
+        val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
+        val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull() ?: error("Please sign in again.")
+        return httpClient.post("$baseUrl/functions/v1/paystack-mpesa-charge") {
+            contentType(ContentType.Application.Json)
+            header("apikey", BuildConfig.SUPABASE_KEY)
+            header(HttpHeaders.Authorization, "Bearer $token")
+            setBody(CustomPreviewRequest(SupabaseClientProvider.client.auth.currentUserOrNull()?.email ?: "", amountKes))
+        }.body()
+    }
+
     suspend fun requestMpesaPrompt(request: PaymentRequest): PaymentResponse {
         val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
         require(baseUrl.isNotBlank()) { "Supabase is not configured." }
