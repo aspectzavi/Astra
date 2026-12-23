@@ -224,7 +224,7 @@ Deno.serve(async (request) => {
       const action = String(body.action ?? "");
       if (action === "update_setting") {
         if (!can("manage_settings")) return json({ error: "You do not have permission to change settings." }, 403);
-        const allowed = new Set(["free_trial_credits", "referral_referrer_credits", "referral_welcome_credits", "default_ai_credit_cost", "custom_credits_per_kes", "maintenance_mode", "maintenance_message"]);
+        const allowed = new Set(["free_trial_credits", "referral_referrer_credits", "referral_welcome_credits", "default_ai_credit_cost", "custom_credits_per_kes", "ai_cost_screen_question", "ai_cost_photo_question", "ai_cost_pdf_question", "ai_cost_quiz_answer", "ai_cost_tutor_session", "maintenance_mode", "maintenance_message"]);
         const key = String(body.key ?? "");
         if (!allowed.has(key)) return json({ error: "Unknown setting." }, 400);
         let value: number | boolean | string = body.value;

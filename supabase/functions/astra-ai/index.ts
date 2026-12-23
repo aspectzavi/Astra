@@ -11,7 +11,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { ...corsHeaders, "Content-Type": "application/json" },
 });
 
-const costs: Record<string, number> = {
+const defaultCosts: Record<string, number> = {
   screen_question: 1,
   photo_question: 2,
   pdf_question: 3,
@@ -44,12 +44,18 @@ Deno.serve(async (request) => {
 
     const body = await request.json();
     const eventType = String(body.eventType ?? "screen_question");
-    const creditCost = costs[eventType] ?? 1;
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const sessionId = String(body.sessionId ?? "");
     if (messages.length === 0 || messages.length > 20) return json({ error: "Invalid study request" }, 400);
 
     const historyClient = adminClient();
+    const { data: costSettings } = await historyClient.from("system_settings").select("key,value").in("key", [
+      "ai_cost_screen_question", "ai_cost_photo_question", "ai_cost_pdf_question", "ai_cost_quiz_answer", "ai_cost_tutor_session",
+    ]);
+    const configuredCosts = Object.fromEntries((costSettings ?? []).map((item) => [item.key.replace("ai_cost_", ""), Number(item.value?.value)]));
+    const creditCost = Number.isInteger(configuredCosts[eventType]) && configuredCosts[eventType] > 0
+      ? configuredCosts[eventType]
+      : defaultCosts[eventType] ?? 1;
     const validSessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId);
     if (validSessionId) {
       await historyClient.from("study_sessions").upsert({

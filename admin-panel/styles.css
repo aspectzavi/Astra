@@ -35,6 +35,10 @@ table { width: 100%; border-collapse: collapse; min-width: 760px; } th, td { pad
 .screen { display: none !important; }
 .screen.is-active { display: block !important; }
 .stats.screen.is-active { display: grid !important; }
+.rate-calculator { margin-top: 22px; padding: 18px; border: 1px solid #3c3150; border-radius: 14px; background: #211a2c; }
+.calculator-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 16px; }
+.calculator-result { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: baseline; margin-top: 16px; padding-top: 14px; border-top: 1px solid #3c3150; }
+.calculator-result strong { color: #fff; font-size: 22px; }
 .analytics-summary { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
 .analytics-kpi { padding: 16px; border: 1px solid #3c3150; border-radius: 14px; background: linear-gradient(145deg, #261d35, #211a2c); }
 .analytics-kpi span, .analytics-kpi small { display: block; color: #aaa0b9; font-size: 12px; }

@@ -120,9 +120,16 @@
           <div class="section-heading"><div><p class="eyebrow">SYSTEM CONTROL</p><h2>Admin settings</h2><p class="muted section-help">Update platform defaults and maintenance messaging. Every change is audited.</p></div></div>
           <form id="settings-form" class="settings-grid">
             <label>Free trial credits<input id="setting-free-trial" type="number" min="0" /></label><label>Referral reward credits<input id="setting-referrer" type="number" min="0" /></label><label>Referral welcome credits<input id="setting-welcome" type="number" min="0" /></label><label>Default AI credit cost<input id="setting-ai-cost" type="number" min="0" /></label><label>Custom credits per KES<input id="setting-custom-rate" type="number" min="0.01" step="0.01" /></label>
+            <h3 class="settings-wide">AI credit costs per call</h3>
+            <label>Screen question<input id="setting-cost-screen" type="number" min="1" step="1" /></label><label>Photo question<input id="setting-cost-photo" type="number" min="1" step="1" /></label><label>PDF question<input id="setting-cost-pdf" type="number" min="1" step="1" /></label><label>Quiz answer<input id="setting-cost-quiz" type="number" min="1" step="1" /></label><label>Tutor session<input id="setting-cost-tutor" type="number" min="1" step="1" /></label>
             <label class="check-label"><input id="setting-maintenance" type="checkbox" /> Maintenance mode</label><label class="settings-wide">Maintenance message<textarea id="setting-message" rows="2"></textarea></label>
             <div class="settings-wide"><button type="submit">Save settings</button><span id="settings-status" class="muted"></span></div>
           </form>
+          <div class="rate-calculator">
+            <div><p class="eyebrow">PLANNING TOOL</p><h3>Study cost calculator</h3><p class="muted section-help">Estimate credits and KES before changing package or AI rates.</p></div>
+            <div class="calculator-grid"><label>Screen calls<input id="calc-screen" type="number" min="0" value="100" /></label><label>Photo calls<input id="calc-photo" type="number" min="0" value="0" /></label><label>PDF calls<input id="calc-pdf" type="number" min="0" value="0" /></label><label>Quiz calls<input id="calc-quiz" type="number" min="0" value="0" /></label><label>Tutor calls<input id="calc-tutor" type="number" min="0" value="0" /></label></div>
+            <div class="calculator-result"><strong id="calc-total-credits">100 credits</strong><span id="calc-total-kes">Estimated custom-rate cost: KES 66.67</span><span id="calc-package-costs" class="muted"></span></div>
+          </div>
         </section>
         </div></div>
       </section>
