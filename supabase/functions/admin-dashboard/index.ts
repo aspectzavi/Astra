@@ -19,7 +19,7 @@ async function requireAdmin(request: Request) {
   // Use the signed-in admin session instead of depending on a service-role
   // secret being present in the Edge Function environment. RLS policies grant
   // active admins access to the dashboard tables.
-  const client = createClient(
+  const authClient = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_ANON_KEY")!,
     {
@@ -27,12 +27,12 @@ async function requireAdmin(request: Request) {
       auth: { autoRefreshToken: false, persistSession: false },
     },
   );
-  const { data: userData, error: userError } = await client.auth.getUser(token);
+  const { data: userData, error: userError } = await authClient.auth.getUser(token);
   if (userError || !userData.user) throw new Error("Unauthorized");
 
-  const { data: profile, error: profileError } = await client
+  const { data: profile, error: profileError } = await authClient
     .from("profiles")
-    .select("id,email,role,status,permissions")
+    .select("id,email,role,status,permissions,mfa_required")
     .eq("id", userData.user.id)
     .single();
   if (profileError) {
@@ -45,7 +45,8 @@ async function requireAdmin(request: Request) {
     (error as Error & { code?: string }).code = "admin_profile_missing";
     throw error;
   }
-  if (profile.role !== "admin") {
+  const staffRoles = new Set(["admin", "owner", "billing", "support", "analyst"]);
+  if (!staffRoles.has(profile.role)) {
     const error = new Error("Forbidden");
     (error as Error & { code?: string }).code = "admin_role_missing";
     throw error;
@@ -55,22 +56,43 @@ async function requireAdmin(request: Request) {
     (error as Error & { code?: string }).code = "admin_status_inactive";
     throw error;
   }
-  return { client, adminId: userData.user.id, permissions: profile.permissions ?? {} };
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!serviceKey) throw new Error("Admin service is not configured.");
+  const client = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  return {
+    client,
+    authClient,
+    adminId: userData.user.id,
+    role: profile.role,
+    mfaRequired: Boolean(profile.mfa_required),
+    permissions: profile.permissions ?? {},
+  };
 }
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
-    const { client, adminId, permissions } = await requireAdmin(request);
-    const can = (permission: string) => permissions.manage_team === true || permissions[permission] === true;
+    const { client, authClient, adminId, role, mfaRequired, permissions } = await requireAdmin(request);
+    const can = (permission: string) =>
+      role === "owner" || role === "admin" || permissions.manage_team === true || permissions[permission] === true;
+    const isOwner = role === "owner";
+
+    if (mfaRequired) {
+      const { data: assurance } = await authClient.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assurance?.currentLevel !== "aal2") {
+        return json({ error: "Multi-factor authentication is required for this admin account.", code: "mfa_required" }, 403);
+      }
+    }
 
     if (request.method === "GET") {
       if (!can("view_dashboard")) return json({ error: "Dashboard access is not enabled for this team member." }, 403);
       const requestedUserId = new URL(request.url).searchParams.get("userId");
       if (requestedUserId) {
         const [{ data: profile, error: profileError }, { data: subscriptions, error: subscriptionsError }, { data: ledger, error: ledgerError }, { data: usage, error: usageError }, { data: payments, error: paymentsError }, { data: referrals, error: referralsError }] = await Promise.all([
-          client.from("profiles").select("id,email,email_verified_at,role,status,referral_code,created_at,updated_at").eq("id", requestedUserId).single(),
+          client.from("profiles").select("id,email,first_name,last_name,phone,email_verified_at,role,status,referral_code,created_at,updated_at").eq("id", requestedUserId).single(),
           client.from("subscriptions").select("provider,provider_reference,plan,status,current_period_end,created_at,updated_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }),
           client.from("credit_ledger").select("id,amount,reason,reference_id,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
           client.from("usage_events").select("id,event_type,credits_used,metadata,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
@@ -79,25 +101,31 @@ Deno.serve(async (request) => {
         ]);
         const detailError = profileError || subscriptionsError || ledgerError || usageError || paymentsError || referralsError;
         if (detailError) throw detailError;
-        return json({ profile, subscriptions: subscriptions ?? [], ledger: ledger ?? [], usage: usage ?? [], payments: payments ?? [], referrals: referrals ?? [] });
+        const [{ data: presence }, { data: calls }] = await Promise.all([
+          client.from("user_presence").select("last_seen_at,app_version,platform,updated_at").eq("user_id", requestedUserId).maybeSingle(),
+          client.from("ai_call_activity").select("id,event_type,model,status,started_at,completed_at,cost_usd").eq("user_id", requestedUserId).order("started_at", { ascending: false }).limit(100),
+        ]);
+        return json({ profile, subscriptions: subscriptions ?? [], ledger: ledger ?? [], usage: usage ?? [], payments: payments ?? [], referrals: referrals ?? [], presence: presence ?? null, aiCalls: calls ?? [] });
       }
       const { data: settings, error: settingsError } = await client.from("system_settings").select("key,value,updated_at").order("key");
       if (settingsError) throw settingsError;
-      const { data: team, error: teamError } = await client.from("profiles").select("id,email,first_name,last_name,role,status,permissions,email_verified_at,created_at,updated_at").order("role", { ascending: true }).order("created_at", { ascending: true });
+      const { data: team, error: teamError } = await client.from("profiles").select("id,email,first_name,last_name,role,status,permissions,mfa_required,email_verified_at,created_at,updated_at").in("role", ["admin", "owner", "billing", "support", "analyst"]).order("role", { ascending: true }).order("created_at", { ascending: true });
       if (teamError) throw teamError;
+      const { data: planHistory, error: planHistoryError } = await client.from("plan_change_history").select("id,plan_code,changed_by,previous_values,new_values,created_at").order("created_at", { ascending: false }).limit(50);
+      if (planHistoryError) throw planHistoryError;
       const [{ count: totalUsers }, { count: verifiedUsers }, { count: activeSubscriptions }, { count: events }, { data: transactions }, { data: plans }, { data: auditLogs }] = await Promise.all([
         client.from("profiles").select("id", { count: "exact", head: true }),
         client.from("profiles").select("id", { count: "exact", head: true }).not("email_verified_at", "is", null),
         client.from("subscriptions").select("id", { count: "exact", head: true }).eq("status", "active"),
         client.from("usage_events").select("id", { count: "exact", head: true }),
-        client.from("payment_transactions").select("id,provider_reference,user_id,plan_code,amount_kes,status,provider_message,created_at,updated_at").order("created_at", { ascending: false }).limit(100),
+        client.from("payment_transactions").select("id,provider_reference,user_id,plan_code,amount_kes,status,provider_message,reconciliation_status,reconciliation_note,refund_requested_at,refunded_at,created_at,updated_at").order("created_at", { ascending: false }).limit(100),
         client.from("plans").select("code,name,description,credits,duration_days,price_kes,active").order("price_kes", { ascending: true }),
-        client.from("admin_audit_log").select("id,admin_user_id,target_user_id,action,details,created_at").order("created_at", { ascending: false }).limit(50),
+        client.from("admin_audit_log").select("id,admin_user_id,target_user_id,action,details,created_at").order("created_at", { ascending: false }).limit(100),
       ]);
 
       const { data: profiles, error: usersError } = await client
         .from("profiles")
-        .select("id,email,email_verified_at,role,status,created_at")
+        .select("id,email,first_name,last_name,phone,email_verified_at,role,status,created_at")
         .order("created_at", { ascending: false })
         .limit(200);
       if (usersError) throw usersError;
@@ -127,6 +155,14 @@ Deno.serve(async (request) => {
       ]);
       if (presenceError || activeCallsError || rankingError) throw presenceError || activeCallsError || rankingError;
 
+      const { data: aiUsage, error: aiUsageError } = await client
+        .from("ai_call_activity")
+        .select("user_id,event_type,model,status,cost_usd,started_at,completed_at,profiles(email)")
+        .gte("started_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
+        .order("started_at", { ascending: false })
+        .limit(5000);
+      if (aiUsageError) throw aiUsageError;
+
       const ranking = new Map<string, { events: number; credits: number; lastActivity: string | null }>();
       for (const event of usageForRanking ?? []) {
         const row = ranking.get(event.user_id) ?? { events: 0, credits: 0, lastActivity: null };
@@ -151,6 +187,9 @@ Deno.serve(async (request) => {
           pendingPayments: (transactions ?? []).filter((item) => item.status === "pending").length,
           failedPayments: (transactions ?? []).filter((item) => ["failed", "cancelled"].includes(item.status)).length,
           revenueKes: (transactions ?? []).filter((item) => item.status === "success").reduce((sum, item) => sum + Number(item.amount_kes ?? 0), 0),
+          paymentsNeedingReview: (transactions ?? []).filter((item) => ["unreviewed", "needs_review", "refund_requested"].includes(item.reconciliation_status ?? "unreviewed")).length,
+          aiCalls30d: aiUsage?.length ?? 0,
+          aiCostUsd30d: (aiUsage ?? []).reduce((sum, item) => sum + Number(item.cost_usd ?? 0), 0),
           onlineUsers: presence?.length ?? 0,
           activeAiCalls: activeCalls?.length ?? 0,
           activeUsersToday: new Set((usageForRanking ?? []).filter((item) => item.created_at >= new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).map((item) => item.user_id)).size,
@@ -159,10 +198,12 @@ Deno.serve(async (request) => {
         recentUsage: recentUsage ?? [],
         transactions: transactions ?? [],
         plans: plans ?? [],
+        planHistory: planHistory ?? [],
         settings: settings ?? [],
-        team: can("manage_team") ? (team ?? []).filter((member) => member.role === "admin") : [],
+        team: can("manage_team") ? (team ?? []) : [],
         auditLogs: auditLogs ?? [],
-        live: { onlineUsers: presence ?? [], activeAiCalls: activeCalls ?? [], mostActiveUsers },
+        live: { onlineUsers: presence ?? [], activeAiCalls: activeCalls ?? [], mostActiveUsers, aiUsage: aiUsage ?? [] },
+        admin: { role, mfaRequired, permissions },
       });
     }
 
@@ -187,35 +228,113 @@ Deno.serve(async (request) => {
       if (action === "update_team_member") {
         if (!can("manage_team")) return json({ error: "You do not have permission to manage the team." }, 403);
         if (userId === adminId) return json({ error: "You cannot change your own team access." }, 400);
-        const role = String(body.role ?? "user");
+        const role = String(body.role ?? "support");
         const status = String(body.status ?? "active");
+        const reason = String(body.reason ?? "").trim().slice(0, 240);
         const permissions = body.permissions && typeof body.permissions === "object" ? body.permissions : {};
-        if (!["admin", "user"].includes(role) || !["active", "suspended"].includes(status)) return json({ error: "Invalid team role or status." }, 400);
+        if (!["admin", "owner", "billing", "support", "analyst"].includes(role) || !["active", "suspended"].includes(status)) return json({ error: "Invalid team role or status." }, 400);
+        if (role === "owner" && !isOwner) return json({ error: "Only an owner can assign the owner role." }, 403);
+        if (role === "admin" && !isOwner && !can("manage_team")) return json({ error: "Only an owner can assign the legacy administrator role." }, 403);
+        if (!reason) return json({ error: "Enter a reason for this sensitive access change." }, 400);
+        const { data: previous, error: previousError } = await client.from("profiles").select("role,status").eq("id", userId).single();
+        if (previousError) throw previousError;
+        if (previous.role === "owner" && role !== "owner") {
+          const { count } = await client.from("profiles").select("id", { count: "exact", head: true }).eq("role", "owner").eq("status", "active");
+          if ((count ?? 0) <= 1) return json({ error: "The last active owner cannot be demoted." }, 400);
+        }
         const allowedPermissions = ["view_dashboard", "manage_users", "manage_billing", "manage_packages", "manage_settings", "manage_team"];
         const cleanPermissions = Object.fromEntries(allowedPermissions.map((key) => [key, Boolean(permissions[key])]));
-        if (role === "admin") cleanPermissions.view_dashboard = true;
-        const { error } = await client.from("profiles").update({ role, status, permissions: cleanPermissions, updated_at: new Date().toISOString() }).eq("id", userId);
+        if (["admin", "owner"].includes(role)) Object.assign(cleanPermissions, { view_dashboard: true, manage_users: true, manage_billing: true, manage_packages: true, manage_settings: true, manage_team: true });
+        const { error } = await client.from("profiles").update({ role, status, permissions: cleanPermissions, mfa_required: Boolean(body.mfaRequired), updated_at: new Date().toISOString() }).eq("id", userId);
         if (error) throw error;
-        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: userId, action, details: { role, status, permissions: cleanPermissions } });
+        await client.from("admin_role_history").insert({ target_user_id: userId, changed_by: adminId, previous_role: previous.role, new_role: role, previous_status: previous.status, new_status: status });
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: userId, action, details: { role, status, permissions: cleanPermissions, reason } });
         return json({ ok: true });
       }
       if (action === "add_team_member") {
         if (!can("manage_team")) return json({ error: "You do not have permission to manage the team." }, 403);
         const email = String(body.email ?? "").trim().toLowerCase();
-        const role = String(body.role ?? "admin");
+        const role = String(body.role ?? "support");
         const status = String(body.status ?? "active");
+        const reason = String(body.reason ?? "").trim().slice(0, 240);
         const permissions = body.permissions && typeof body.permissions === "object" ? body.permissions : {};
-        if (!email || !email.includes("@") || role !== "admin" || !["active", "suspended"].includes(status)) return json({ error: "Enter an existing user email and valid team access." }, 400);
+        if (!email || !email.includes("@") || !["admin", "owner", "billing", "support", "analyst"].includes(role) || !["active", "suspended"].includes(status)) return json({ error: "Enter an existing user email and valid team access." }, 400);
+        if (role === "owner" && !isOwner) return json({ error: "Only an owner can assign the owner role." }, 403);
+        if (!reason) return json({ error: "Enter a reason for this sensitive access change." }, 400);
         const allowedPermissions = ["view_dashboard", "manage_users", "manage_billing", "manage_packages", "manage_settings", "manage_team"];
         const cleanPermissions = Object.fromEntries(allowedPermissions.map((key) => [key, Boolean(permissions[key])]));
-        cleanPermissions.view_dashboard = true;
+        if (["admin", "owner"].includes(role)) Object.assign(cleanPermissions, { view_dashboard: true, manage_users: true, manage_billing: true, manage_packages: true, manage_settings: true, manage_team: true });
         const { data: target, error: targetError } = await client.from("profiles").select("id,email").eq("email", email).maybeSingle();
         if (targetError) throw targetError;
         if (!target) return json({ error: "No Astra user exists with that email." }, 404);
-        const { error } = await client.from("profiles").update({ role: "admin", status, permissions: cleanPermissions, updated_at: new Date().toISOString() }).eq("id", target.id);
+        const { error } = await client.from("profiles").update({ role, status, permissions: cleanPermissions, mfa_required: Boolean(body.mfaRequired), updated_at: new Date().toISOString() }).eq("id", target.id);
         if (error) throw error;
-        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: target.id, action, details: { email, role, status, permissions: cleanPermissions } });
+        await client.from("admin_role_history").insert({ target_user_id: target.id, changed_by: adminId, previous_role: "user", new_role: role, previous_status: "active", new_status: status });
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: target.id, action, details: { email, role, status, permissions: cleanPermissions, reason } });
         return json({ ok: true, userId: target.id });
+      }
+      if (action === "set_mfa_required") {
+        if (!isOwner) return json({ error: "Only an owner can change MFA enforcement." }, 403);
+        if (userId === adminId) return json({ error: "Use a second owner account before changing your own MFA requirement." }, 400);
+        const reason = String(body.reason ?? "").trim().slice(0, 240);
+        if (!reason) return json({ error: "Enter a reason for this MFA policy change." }, 400);
+        const required = Boolean(body.required);
+        const { error } = await client.from("profiles").update({ mfa_required: required, updated_at: new Date().toISOString() }).eq("id", userId);
+        if (error) throw error;
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: userId, action, details: { required, reason } });
+        return json({ ok: true });
+      }
+      if (action === "reset_credits") {
+        if (!can("manage_billing")) return json({ error: "You do not have permission to reset credits." }, 403);
+        const reason = String(body.reason ?? "").trim().slice(0, 240);
+        if (!userId || !reason) return json({ error: "Select a user and enter a reason for the credit reset." }, 400);
+        const { data: balance, error: balanceError } = await client.from("user_credit_balances").select("credits").eq("user_id", userId).maybeSingle();
+        if (balanceError) throw balanceError;
+        const currentCredits = Number(balance?.credits ?? 0);
+        if (currentCredits > 0) {
+          const { error } = await client.from("credit_ledger").insert({ user_id: userId, amount: -currentCredits, reason: "admin_credit_reset", reference_id: adminId });
+          if (error) throw error;
+        }
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: userId, action, details: { previousCredits: currentCredits, reason } });
+        return json({ ok: true, previousCredits: currentCredits });
+      }
+      if (action === "revoke_access") {
+        if (!can("manage_users")) return json({ error: "You do not have permission to revoke access." }, 403);
+        const reason = String(body.reason ?? "").trim().slice(0, 240);
+        if (!userId || !reason) return json({ error: "Select a user and enter a reason for revoking access." }, 400);
+        const { error } = await client.from("subscriptions").update({ status: "cancelled", updated_at: new Date().toISOString() }).eq("user_id", userId).eq("status", "active");
+        if (error) throw error;
+        const { error: profileError } = await client.from("profiles").update({ status: "suspended", updated_at: new Date().toISOString() }).eq("id", userId);
+        if (profileError) throw profileError;
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: userId, action, details: { reason } });
+        return json({ ok: true });
+      }
+      if (action === "request_refund") {
+        if (!can("manage_billing")) return json({ error: "You do not have permission to manage refunds." }, 403);
+        const paymentId = String(body.paymentId ?? "");
+        const reason = String(body.reason ?? "").trim().slice(0, 240);
+        if (!paymentId || !reason) return json({ error: "Select a payment and enter a refund reason." }, 400);
+        const { data: payment, error: paymentError } = await client.from("payment_transactions").select("id,user_id,status").eq("id", paymentId).single();
+        if (paymentError) throw paymentError;
+        if (payment.status !== "success") return json({ error: "Only successful payments can be sent for refund review." }, 400);
+        const { error } = await client.from("payment_transactions").update({ refund_requested_at: new Date().toISOString(), refund_reason: reason, reconciliation_status: "refund_requested", reconciled_by: adminId, reconciled_at: new Date().toISOString(), reconciliation_note: reason, updated_at: new Date().toISOString() }).eq("id", paymentId);
+        if (error) throw error;
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: payment.user_id, action, details: { paymentId, reason } });
+        return json({ ok: true });
+      }
+      if (action === "reconcile_payment") {
+        if (!can("manage_billing")) return json({ error: "You do not have permission to reconcile payments." }, 403);
+        const paymentId = String(body.paymentId ?? "");
+        const reconciliationStatus = String(body.reconciliationStatus ?? "");
+        const reason = String(body.reason ?? "").trim().slice(0, 240);
+        if (!paymentId || !["matched", "needs_review", "refund_requested", "refunded"].includes(reconciliationStatus) || !reason) return json({ error: "Choose a reconciliation state and enter a note." }, 400);
+        const { data: payment, error: paymentError } = await client.from("payment_transactions").select("user_id").eq("id", paymentId).single();
+        if (paymentError) throw paymentError;
+        const values = { reconciliation_status: reconciliationStatus, reconciled_by: adminId, reconciled_at: new Date().toISOString(), reconciliation_note: reason, ...(reconciliationStatus === "refunded" ? { refunded_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() };
+        const { error } = await client.from("payment_transactions").update(values).eq("id", paymentId);
+        if (error) throw error;
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: payment.user_id, action, details: { paymentId, reconciliationStatus, reason } });
+        return json({ ok: true });
       }
       if (action === "update_plan") {
         if (!can("manage_packages")) return json({ error: "You do not have permission to manage packages." }, 403);
@@ -229,32 +348,40 @@ Deno.serve(async (request) => {
         if (!code || !name || !Number.isInteger(credits) || credits < 0 || !Number.isInteger(durationDays) || durationDays < 1 || !Number.isInteger(priceKes) || priceKes < 0) {
           return json({ error: "Enter a valid package name, credits, duration, and price." }, 400);
         }
-        const { error } = await client.from("plans").update({ name, description, credits, duration_days: durationDays, price_kes: priceKes, active, updated_at: new Date().toISOString() }).eq("code", code);
+        const { data: previousPlan, error: previousPlanError } = await client.from("plans").select("name,description,credits,duration_days,price_kes,active").eq("code", code).single();
+        if (previousPlanError) throw previousPlanError;
+        const newValues = { name, description, credits, duration_days: durationDays, price_kes: priceKes, active };
+        const { error } = await client.from("plans").update({ ...newValues, updated_at: new Date().toISOString() }).eq("code", code);
         if (error) throw error;
-        await client.from("admin_audit_log").insert({ admin_user_id: adminId, action, details: { code, name, credits, durationDays, priceKes, active } });
+        await client.from("plan_change_history").insert({ plan_code: code, changed_by: adminId, previous_values: previousPlan, new_values: newValues });
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, action, details: { code, ...newValues } });
         return json({ ok: true });
       }
       const bulkUserIds = Array.isArray(body.userIds) ? [...new Set(body.userIds.map((value: unknown) => String(value)).filter(Boolean))] : [];
       if (bulkUserIds.length) {
         if (!can("manage_users")) return json({ error: "You do not have permission to manage users." }, 403);
+        const reason = String(body.reason ?? "").trim().slice(0, 240);
+        if (!reason) return json({ error: "Enter a reason for the bulk action." }, 400);
         if (bulkUserIds.length > 200 || !["suspend", "activate", "grant_credits"].includes(action)) return json({ error: "Invalid bulk action or selection size." }, 400);
         if (action === "suspend" && bulkUserIds.includes(adminId)) return json({ error: "You cannot suspend your own admin account." }, 400);
         if (action === "grant_credits") {
           const amount = Number(body.amount);
           if (!Number.isInteger(amount) || amount <= 0 || amount > 100000) return json({ error: "Invalid credit amount" }, 400);
-          const rows = bulkUserIds.map((userId: string) => ({ user_id: userId, amount, reason: "admin_bulk_grant", reference_id: adminId }));
+          const rows = bulkUserIds.map((userId: string) => ({ user_id: userId, amount, reason: "admin_bulk_grant: " + reason, reference_id: adminId }));
           const { error } = await client.from("credit_ledger").insert(rows);
           if (error) throw error;
         } else {
           const { error } = await client.from("profiles").update({ status: action === "suspend" ? "suspended" : "active", updated_at: new Date().toISOString() }).in("id", bulkUserIds);
           if (error) throw error;
         }
-        await client.from("admin_audit_log").insert({ admin_user_id: adminId, action: `bulk_${action}`, details: { userIds: bulkUserIds, amount: body.amount ?? null, count: bulkUserIds.length } });
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, action: `bulk_${action}`, details: { userIds: bulkUserIds, amount: body.amount ?? null, count: bulkUserIds.length, reason } });
         return json({ ok: true, count: bulkUserIds.length });
       }
       if (!userId || !["suspend", "activate", "grant_credits"].includes(action)) {
         return json({ error: "Invalid admin action" }, 400);
       }
+      const reason = String(body.reason ?? "").trim().slice(0, 240);
+      if (!reason) return json({ error: "Enter a reason for this account action." }, 400);
 
       if (userId === adminId && action === "suspend") return json({ error: "You cannot suspend your own admin account." }, 400);
 
@@ -267,7 +394,7 @@ Deno.serve(async (request) => {
         const { error } = await client.from("credit_ledger").insert({
           user_id: userId,
           amount,
-          reason: "admin_grant",
+          reason: "admin_grant: " + reason,
           reference_id: adminId,
         });
         if (error) throw error;

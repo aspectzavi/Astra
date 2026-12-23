@@ -4,7 +4,7 @@ This is a separate static admin dashboard for user counts, verification status, 
 
 ## Setup
 
-1. Run `supabase/migrations/001_admin_billing_and_usage.sql` in the Supabase SQL Editor.
+1. Run all migrations in order, including `supabase/migrations/015_admin_control_plane.sql`, in the Supabase SQL Editor or with `npx supabase db push --remote`.
 2. Deploy `supabase/functions/admin-dashboard/index.ts` as the `admin-dashboard` Edge Function.
 3. Confirm the publishable key in `app.js` matches the project. Never put a secret/service-role key in this folder.
 4. Verify and promote the first administrator from the Supabase SQL Editor. First run this check, replacing the email:
@@ -17,11 +17,11 @@ This is a separate static admin dashboard for user counts, verification status, 
    where lower(u.email) = lower('your-admin-email@example.com');
    ```
 
-   The `auth_user_id` and `profile_id` must be identical, the email confirmation must be non-null, and the role/status must be `admin`/`active`. If the profile exists with the correct ID, promote it with:
+   The `auth_user_id` and `profile_id` must be identical, the email confirmation must be non-null, and the role/status must be a staff role (`owner`, `admin`, `billing`, `support`, or `analyst`) and `active`. If the profile exists with the correct ID, promote the first owner with:
 
    ```sql
    update public.profiles p
-   set role = 'admin', status = 'active', updated_at = now()
+   set role = 'owner', status = 'active', updated_at = now()
    from auth.users u
    where p.id = u.id and lower(u.email) = lower('your-admin-email@example.com');
    ```
@@ -30,11 +30,11 @@ This is a separate static admin dashboard for user counts, verification status, 
 
    ```sql
    insert into public.profiles (id, email, email_verified_at, role, status)
-   select id, email, email_confirmed_at, 'admin', 'active'
+   select id, email, email_confirmed_at, 'owner', 'active'
    from auth.users
    where lower(email) = lower('your-admin-email@example.com')
    on conflict (id) do update set
-     role = 'admin', status = 'active', email = excluded.email,
+     role = 'owner', status = 'active', email = excluded.email,
      email_verified_at = excluded.email_verified_at, updated_at = now();
    ```
 
@@ -47,3 +47,13 @@ This is a separate static admin dashboard for user counts, verification status, 
    The first deployment can take a few minutes. The browser never receives the Supabase service-role key.
 
 The Edge Function validates the signed-in user and checks `profiles.role` server-side before returning data or applying actions. The browser never receives the Supabase service-role key.
+
+## Staff roles
+
+- `owner`: full control, including staff access and MFA policy.
+- `admin`: legacy full-access role; migrate it to `owner` when practical.
+- `billing`: payments, reconciliation, packages, and credit operations when granted.
+- `support`: customer account support operations when granted.
+- `analyst`: dashboard and reporting access only.
+
+Sensitive staff changes require a reason and are recorded in the append-only audit log. The team editor can mark an account as MFA-required; enroll that user in Supabase Auth MFA before enabling the requirement, otherwise the Edge Function will correctly block dashboard access.

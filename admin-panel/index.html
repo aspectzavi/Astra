@@ -64,6 +64,9 @@
           <article class="card stat"><span>Pending payments</span><strong id="pending-payments">0</strong></article>
           <article class="card stat"><span>Failed payments</span><strong id="failed-payments">0</strong></article>
           <article class="card stat"><span>Revenue (KES)</span><strong id="revenue-kes">0</strong></article>
+          <article class="card stat"><span>Payments needing review</span><strong id="payments-review">0</strong></article>
+          <article class="card stat"><span>AI calls · 30 days</span><strong id="ai-calls-30d">0</strong></article>
+          <article class="card stat"><span>AI cost · 30 days</span><strong id="ai-cost-30d">$0.00</strong></article>
           <article class="card stat live-stat"><span>Online now</span><strong id="online-users">0</strong><small>heartbeat &lt; 2 min</small></article>
           <article class="card stat live-stat"><span>Active AI calls</span><strong id="active-ai-calls">0</strong><small>in progress</small></article>
           <article class="card stat live-stat"><span>Active today</span><strong id="active-users-today">0</strong><small>unique users</small></article>
@@ -100,12 +103,13 @@
 
         <section id="payments-section" class="card section">
           <div class="section-heading"><div><p class="eyebrow">REVENUE</p><h2>Payments</h2><p class="muted section-help">Search, filter, and export payment lifecycle records.</p></div><div class="section-tools"><input id="payment-filter" class="filter" placeholder="Search user, reference, package" /><select id="payment-status" class="filter"><option value="all">All statuses</option><option value="success">Successful</option><option value="pending">Pending</option><option value="failed">Failed</option><option value="cancelled">Cancelled</option></select><button id="export-payments" class="secondary">Export CSV</button></div></div>
-          <div class="table-wrap"><table><thead><tr><th>User ID</th><th>Reference</th><th>Package</th><th>Amount</th><th>Status</th><th>Time</th></tr></thead><tbody id="payments-body"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>User ID</th><th>Reference</th><th>Package</th><th>Amount</th><th>Status</th><th>Reconciliation</th><th>Time</th><th>Actions</th></tr></thead><tbody id="payments-body"></tbody></table></div>
         </section>
 
         <section id="plans-section" class="card section">
           <div class="section-heading"><div><p class="eyebrow">MONETIZATION</p><h2>Packages</h2><p class="muted section-help">Current prices and credit values. Editing comes next.</p></div></div>
           <div class="table-wrap"><table><thead><tr><th>Package</th><th>Description</th><th>Credits</th><th>Duration</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead><tbody id="plans-body"></tbody></table></div>
+          <h3>Package history</h3><div class="table-wrap"><table><thead><tr><th>Package</th><th>Previous</th><th>New values</th><th>Changed</th></tr></thead><tbody id="plan-history-body"></tbody></table></div>
         </section>
 
         <section id="audit-section" class="card section">
@@ -129,10 +133,11 @@
           <p id="team-error" class="error"></p>
           <form id="team-form">
             <input id="team-user-id" type="hidden" /><label id="team-email-field">Existing user email<input id="team-email" type="email" placeholder="student@example.com" /></label><p id="team-member-label" class="muted"></p>
-            <label>Role<select id="team-role"><option value="admin">Administrator</option><option value="user">Standard user</option></select></label>
+            <label>Role<select id="team-role"><option value="support">Support</option><option value="billing">Billing</option><option value="analyst">Analyst</option><option value="admin">Administrator</option><option value="owner">Owner</option></select></label>
             <label>Status<select id="team-status"><option value="active">Active</option><option value="suspended">Suspended</option></select></label>
             <p class="eyebrow">PERMISSIONS</p>
-            <label class="check-label"><input id="perm-users" type="checkbox" /> Manage users</label><label class="check-label"><input id="perm-billing" type="checkbox" /> Manage billing</label><label class="check-label"><input id="perm-packages" type="checkbox" /> Manage packages</label><label class="check-label"><input id="perm-settings" type="checkbox" /> Manage settings</label><label class="check-label"><input id="perm-team" type="checkbox" /> Manage team access</label>
+            <label class="check-label"><input id="perm-users" type="checkbox" /> Manage users</label><label class="check-label"><input id="perm-billing" type="checkbox" /> Manage billing</label><label class="check-label"><input id="perm-packages" type="checkbox" /> Manage packages</label><label class="check-label"><input id="perm-settings" type="checkbox" /> Manage settings</label><label class="check-label"><input id="perm-team" type="checkbox" /> Manage team access</label><label class="check-label"><input id="team-mfa" type="checkbox" /> Require MFA for this staff account</label>
+            <label>Change reason<textarea id="team-reason" rows="2" required placeholder="Why is this access change needed?"></textarea></label>
             <button type="submit">Save team access</button>
           </form>
         </section>
@@ -153,6 +158,6 @@
         </section>
       </aside>
     </main>
-    <script src="app.js?v=team-access-1"></script>
+    <script src="app.js?v=control-plane-2"></script>
   </body>
 </html>

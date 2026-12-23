@@ -63,7 +63,7 @@ function renderPayments(transactions = []) {
     const matchesSearch = [item.user_id, item.provider_reference, item.plan_code].some((value) => String(value ?? "").toLowerCase().includes(query));
     return matchesSearch && (status === "all" || item.status === status);
   });
-  $("payments-body").innerHTML = filtered.map((item) => `<tr><td>${escapeHtml(item.user_id)}</td><td>${escapeHtml(item.provider_reference)}</td><td>${escapeHtml(item.plan_code)}</td><td>KES ${item.amount_kes ?? 0}</td><td><span class="pill ${item.status === "success" ? "good" : item.status === "pending" ? "warn" : "bad"}">${escapeHtml(item.status)}</span></td><td>${formatDate(item.created_at)}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">No matching payments.</td></tr>';
+  $("payments-body").innerHTML = filtered.map((item) => `<tr><td>${escapeHtml(item.user_id)}</td><td>${escapeHtml(item.provider_reference)}</td><td>${escapeHtml(item.plan_code)}</td><td>KES ${item.amount_kes ?? 0}</td><td><span class="pill ${item.status === "success" ? "good" : item.status === "pending" ? "warn" : "bad"}">${escapeHtml(item.status)}</span></td><td><span class="pill ${item.reconciliation_status === "matched" ? "good" : "warn"}">${escapeHtml(item.reconciliation_status || "unreviewed")}</span></td><td>${formatDate(item.created_at)}</td><td class="row-actions"><button class="payment-reconcile" data-payment='${escapeHtml(JSON.stringify(item))}'>Review</button>${item.status === "success" ? `<button class="payment-refund" data-payment-id="${escapeHtml(item.id)}" data-user-id="${escapeHtml(item.user_id)}">Request refund</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="8" class="muted">No matching payments.</td></tr>';
 }
 
 function renderAudit(logs = []) {
@@ -72,6 +72,10 @@ function renderAudit(logs = []) {
 
 function renderPlans(plans = []) {
   $("plans-body").innerHTML = plans.map((plan) => `<tr><td><strong>${escapeHtml(plan.name)}</strong><br><small class="muted">${escapeHtml(plan.code)}</small></td><td>${escapeHtml(plan.description)}</td><td>${plan.credits}</td><td>${plan.duration_days} days</td><td>KES ${Number(plan.price_kes ?? 0).toLocaleString()}</td><td><span class="pill ${plan.active ? "good" : "warn"}">${plan.active ? "Active" : "Hidden"}</span></td><td><button class="secondary plan-edit" data-plan='${escapeHtml(JSON.stringify(plan))}'>Edit</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">No packages configured.</td></tr>';
+}
+
+function renderPlanHistory(history = []) {
+  $("plan-history-body").innerHTML = history.map((item) => "<tr><td>" + escapeHtml(item.plan_code) + "</td><td><code>" + escapeHtml(JSON.stringify(item.previous_values)) + "</code></td><td><code>" + escapeHtml(JSON.stringify(item.new_values)) + "</code></td><td>" + formatDate(item.created_at) + "</td></tr>").join("") || '<tr><td colspan="4" class="muted">No package changes recorded.</td></tr>';
 }
 
 function renderBars(items, formatter = (value) => value) {
@@ -110,9 +114,9 @@ function openPlanEditor(plan) {
 
 function renderUsers() {
   const filter = $("user-filter").value.toLowerCase();
-  $("users-body").innerHTML = users.filter((user) => (user.email || "").toLowerCase().includes(filter)).map((user) => `
+  $("users-body").innerHTML = users.filter((user) => [user.email, user.first_name, user.last_name, user.phone, user.id].some((value) => String(value || "").toLowerCase().includes(filter))).map((user) => `
     <tr>
-      <td><input class="user-checkbox" type="checkbox" data-user-checkbox="${user.id}" /></td><td><strong>${user.email || "No email"}</strong><br><small class="muted">${user.id}</small></td>
+      <td><input class="user-checkbox" type="checkbox" data-user-checkbox="${user.id}" /></td><td><strong>${escapeHtml([user.first_name, user.last_name].filter(Boolean).join(" ") || user.email || "No email")}</strong><br><small class="muted">${escapeHtml(user.email || user.phone || user.id)}</small></td>
       <td>${verified(user)}</td>
       <td>${user.subscription?.plan || "free"}</td>
       <td>${user.credits ?? 0}</td>
@@ -151,6 +155,12 @@ async function openUserDrawer(userId) {
       <h3>Payments</h3><div class="table-wrap"><table><thead><tr><th>Package</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>${detailRows(data.payments, [(item) => escapeHtml(item.plan_code), (item) => `KES ${item.amount_kes ?? 0}`, (item) => escapeHtml(item.status), (item) => formatDate(item.created_at)])}</tbody></table></div>
       <h3>Credit ledger</h3><div class="table-wrap"><table><thead><tr><th>Change</th><th>Reason</th><th>Reference</th><th>Date</th></tr></thead><tbody>${detailRows(data.ledger, [(item) => `<span class="${item.amount < 0 ? "negative" : "positive"}">${item.amount > 0 ? "+" : ""}${item.amount}</span>`, (item) => escapeHtml(item.reason), (item) => escapeHtml(item.reference_id || "—"), (item) => formatDate(item.created_at)])}</tbody></table></div>
       <h3>Usage history</h3><div class="table-wrap"><table><thead><tr><th>Event</th><th>Credits</th><th>Date</th></tr></thead><tbody>${detailRows(data.usage, [(item) => escapeHtml(item.event_type), (item) => item.credits_used, (item) => formatDate(item.created_at)])}</tbody></table></div>`;
+    $("drawer-content").insertAdjacentHTML("afterbegin", `<div class="detail-grid"><div><span>Name</span><strong>${escapeHtml([profile.first_name, profile.last_name].filter(Boolean).join(" ") || "—")}</strong></div><div><span>Phone</span><strong>${escapeHtml(profile.phone || "—")}</strong></div><div><span>Last seen</span><strong>${data.presence ? formatDate(data.presence.last_seen_at) : "Not recorded"}</strong></div></div><div class="row-actions drawer-actions"><button data-drawer-action="reset_credits" data-user="${escapeHtml(profile.id)}">Reset credits</button><button data-drawer-action="revoke_access" data-user="${escapeHtml(profile.id)}">Revoke access</button></div><h3>AI calls</h3><div class="table-wrap"><table><thead><tr><th>Action</th><th>Model</th><th>Status</th><th>Cost</th></tr></thead><tbody>${detailRows(data.aiCalls || [], [(item) => escapeHtml(item.event_type), (item) => escapeHtml(item.model || "—"), (item) => escapeHtml(item.status), (item) => `$${Number(item.cost_usd || 0).toFixed(4)}`])}</tbody></table></div>`);
+    $("drawer-content").insertAdjacentHTML("afterbegin", "<div class=\"detail-grid\"><div><span>Name</span><strong>" + escapeHtml([profile.first_name, profile.last_name].filter(Boolean).join(" ") || "—") + "</strong></div><div><span>Phone</span><strong>" + escapeHtml(profile.phone || "—") + "</strong></div><div><span>Last seen</span><strong>" + (data.presence ? formatDate(data.presence.last_seen_at) : "Not recorded") + "</strong></div></div><div class=\"row-actions drawer-actions\"><button data-drawer-action=\"reset_credits\" data-user=\"" + escapeHtml(profile.id) + "\">Reset credits</button><button data-drawer-action=\"revoke_access\" data-user=\"" + escapeHtml(profile.id) + "\">Revoke access</button></div><h3>AI calls</h3><div class=\"table-wrap\"><table><thead><tr><th>Action</th><th>Model</th><th>Status</th><th>Cost</th></tr></thead><tbody>" + detailRows(data.aiCalls || [], [(item) => escapeHtml(item.event_type), (item) => escapeHtml(item.model || "—"), (item) => escapeHtml(item.status), (item) => "$" + Number(item.cost_usd || 0).toFixed(4)]) + "</tbody></table></div>");
+    const drawerActions = $("drawer-content").querySelectorAll(".drawer-actions");
+    if (drawerActions.length > 1) {
+      for (let index = 0; index < 4; index += 1) $("drawer-content").firstElementChild?.remove();
+    }
   } catch (error) { $("drawer-error").textContent = error.message || "Unable to load account details."; }
 }
 
@@ -172,15 +182,20 @@ async function loadDashboard() {
     $("online-users").textContent = data.stats.onlineUsers ?? 0;
     $("active-ai-calls").textContent = data.stats.activeAiCalls ?? 0;
     $("active-users-today").textContent = data.stats.activeUsersToday ?? 0;
+    $("payments-review").textContent = data.stats.paymentsNeedingReview ?? 0;
+    $("ai-calls-30d").textContent = data.stats.aiCalls30d ?? 0;
+    $("ai-cost-30d").textContent = `$${Number(data.stats.aiCostUsd30d ?? 0).toFixed(2)}`;
     renderUsers();
     $("usage-body").innerHTML = (data.recentUsage || []).map((event) => `<tr><td>${event.profiles?.email || event.user_id}</td><td>${event.event_type}</td><td>${event.credits_used}</td><td>${formatDate(event.created_at)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No usage recorded yet.</td></tr>';
     renderPayments(transactions);
     renderPlans(data.plans || []);
+    renderPlanHistory(data.planHistory || []);
     renderAudit(data.auditLogs || []);
     renderAnalytics(data);
     renderSettings(data.settings || []);
     renderLiveMonitoring(data.live || {});
     renderTeam(data.team || []);
+    applyAdminPermissions(data.admin || {});
     return true;
   } catch (error) {
     lastAdminError = error;
@@ -220,8 +235,10 @@ $("login-form").addEventListener("submit", async (event) => {
           ? "the admin service cannot read the profiles table"
         : lastAdminError?.code === "admin_role_missing"
           ? "the profile role is not admin"
-          : lastAdminError?.code === "admin_status_inactive"
+        : lastAdminError?.code === "admin_status_inactive"
             ? "the profile status is not active"
+            : lastAdminError?.code === "mfa_required"
+              ? "multi-factor authentication is required for this staff account"
             : "the admin profile check failed";
       throw new Error(`Your password was accepted, but ${reason}.`);
     }
@@ -249,7 +266,8 @@ $("apply-bulk").addEventListener("click", async () => {
   const userIds = selectedUserIds(); const action = $("bulk-action").value; const amount = Number($("bulk-amount").value);
   if (!userIds.length || !action || (action === "grant_credits" && (!Number.isInteger(amount) || amount <= 0))) return;
   if (!window.confirm(`Apply ${action.replace("_", " ")} to ${userIds.length} user(s)?`)) return;
-  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userIds, action, amount }) }); await loadDashboard(); $("select-all-users").checked = false; updateBulkState(); }
+  const reason = window.prompt("Reason for this bulk action:"); if (!reason?.trim()) return;
+  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userIds, action, amount, reason: reason.trim() }) }); await loadDashboard(); $("select-all-users").checked = false; updateBulkState(); }
   catch (error) { $("dashboard-error").textContent = error.message; }
 });
 $("export-users").addEventListener("click", () => {
@@ -274,6 +292,17 @@ document.querySelectorAll("[data-scroll-target]").forEach((button) => button.add
 }));
 function showScreen(targetId) {
   ["overview-section", "monitoring-section", "analytics-section", "users-section", "team-section", "payments-section", "usage-section", "plans-section", "audit-section", "settings-section"].forEach((id) => { const screen = document.getElementById(id); if (screen) screen.hidden = id !== targetId; });
+}
+function applyAdminPermissions(admin = {}) {
+  const role = admin.role || "analyst";
+  const permissions = admin.permissions || {};
+  const full = role === "owner" || role === "admin" || permissions.manage_team === true;
+  const allowed = (permission) => full || permissions[permission] === true;
+  const targets = { "users-section": "manage_users", "payments-section": "manage_billing", "plans-section": "manage_packages", "settings-section": "manage_settings", "team-section": "manage_team" };
+  document.querySelectorAll("[data-scroll-target]").forEach((button) => {
+    const target = button.dataset.scrollTarget;
+    button.hidden = Boolean(targets[target]) && !allowed(targets[target]);
+  });
 }
 showScreen("overview-section");
 $("sidebar-admin-email").textContent = $("admin-email").textContent;
@@ -305,25 +334,53 @@ $("settings-form").addEventListener("submit", async (event) => {
 $("users-body").addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]"); if (!button) return;
   let amount;
+  const reason = window.prompt("Reason for this account action:"); if (!reason?.trim()) return;
   if (button.dataset.action === "grant_credits") { amount = Number(window.prompt("Credits to add:")); if (!Number.isInteger(amount) || amount <= 0) return; }
   if (button.dataset.action === "set_role" && !window.confirm(`Change this user's role to ${button.dataset.role}?`)) return;
-  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userId: button.dataset.user, action: button.dataset.action, amount, role: button.dataset.role }) }); await loadDashboard(); }
+  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userId: button.dataset.user, action: button.dataset.action, amount, role: button.dataset.role, reason: reason.trim() }) }); await loadDashboard(); }
   catch (error) { $("dashboard-error").textContent = error.message; }
+});
+$("drawer-content").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-drawer-action]"); if (!button) return;
+  const reason = window.prompt("Reason for " + button.dataset.drawerAction.replaceAll("_", " ") + ":"); if (!reason?.trim()) return;
+  if (!window.confirm("Confirm " + button.dataset.drawerAction.replaceAll("_", " ") + "?")) return;
+  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userId: button.dataset.user, action: button.dataset.drawerAction, reason: reason.trim() }) }); await loadDashboard(); await openUserDrawer(button.dataset.user); }
+  catch (error) { $("drawer-error").textContent = error.message || "Unable to complete account action."; }
+});
+$("payments-body").addEventListener("click", async (event) => {
+  const review = event.target.closest(".payment-reconcile");
+  const refund = event.target.closest(".payment-refund");
+  if (refund) {
+    const reason = window.prompt("Reason for refund review:"); if (!reason?.trim()) return;
+    if (!window.confirm("Send this payment for refund review?")) return;
+    try { await callAdmin("", { method: "POST", body: JSON.stringify({ action: "request_refund", paymentId: refund.dataset.paymentId, reason: reason.trim() }) }); await loadDashboard(); }
+    catch (error) { $("dashboard-error").textContent = error.message || "Unable to request refund."; }
+    return;
+  }
+  if (review) {
+    const payment = JSON.parse(review.dataset.payment);
+    const reconciliationStatus = window.prompt("Reconciliation status: matched, needs_review, refund_requested, or refunded", payment.reconciliation_status || "matched");
+    if (!["matched", "needs_review", "refund_requested", "refunded"].includes(reconciliationStatus)) return;
+    const reason = window.prompt("Reconciliation note:"); if (!reason?.trim()) return;
+    try { await callAdmin("", { method: "POST", body: JSON.stringify({ action: "reconcile_payment", paymentId: payment.id, reconciliationStatus, reason: reason.trim() }) }); await loadDashboard(); }
+    catch (error) { $("dashboard-error").textContent = error.message || "Unable to reconcile payment."; }
+  }
 });
 $("plans-body").addEventListener("click", (event) => { const button = event.target.closest(".plan-edit"); if (button) openPlanEditor(JSON.parse(button.dataset.plan)); });
 function openTeamEditor(member) {
   $("team-user-id").value = member.id; $("team-email").value = member.email || ""; $("team-email-field").hidden = true; $("team-member-label").textContent = member.email || member.id; $("team-role").value = member.role || "admin"; $("team-status").value = member.status || "active";
   const permissions = member.permissions || {};
-  $("perm-users").checked = Boolean(permissions.manage_users); $("perm-billing").checked = Boolean(permissions.manage_billing); $("perm-packages").checked = Boolean(permissions.manage_packages); $("perm-settings").checked = Boolean(permissions.manage_settings); $("perm-team").checked = Boolean(permissions.manage_team);
+  $("perm-users").checked = Boolean(permissions.manage_users); $("perm-billing").checked = Boolean(permissions.manage_billing); $("perm-packages").checked = Boolean(permissions.manage_packages); $("perm-settings").checked = Boolean(permissions.manage_settings); $("perm-team").checked = Boolean(permissions.manage_team); $("team-mfa").checked = Boolean(member.mfa_required); $("team-reason").value = "";
   $("team-error").textContent = ""; $("team-modal").hidden = false;
 }
 $("team-body").addEventListener("click", (event) => { const button = event.target.closest(".team-edit"); if (button) openTeamEditor(JSON.parse(button.dataset.team)); });
-$("add-team-member").addEventListener("click", () => { $("team-user-id").value = ""; $("team-email").value = ""; $("team-email-field").hidden = false; $("team-member-label").textContent = "Select an existing Astra user by email."; $("team-role").value = "admin"; $("team-status").value = "active"; ["users", "billing", "packages", "settings", "team"].forEach((key) => { $("perm-" + key).checked = false; }); $("team-error").textContent = ""; $("team-modal").hidden = false; });
+$("add-team-member").addEventListener("click", () => { $("team-user-id").value = ""; $("team-email").value = ""; $("team-email-field").hidden = false; $("team-member-label").textContent = "Select an existing Astra user by email."; $("team-role").value = "support"; $("team-status").value = "active"; $("team-mfa").checked = false; $("team-reason").value = ""; ["users", "billing", "packages", "settings", "team"].forEach((key) => { $("perm-" + key).checked = false; }); $("team-error").textContent = ""; $("team-modal").hidden = false; });
 document.querySelectorAll("[data-close-team]").forEach((element) => element.addEventListener("click", () => { $("team-modal").hidden = true; }));
 $("team-form").addEventListener("submit", async (event) => {
   event.preventDefault(); $("team-error").textContent = "Saving…";
   const permissions = { view_dashboard: true, manage_users: $("perm-users").checked, manage_billing: $("perm-billing").checked, manage_packages: $("perm-packages").checked, manage_settings: $("perm-settings").checked, manage_team: $("perm-team").checked };
-  const isNew = !$("team-user-id").value; const payload = { action: isNew ? "add_team_member" : "update_team_member", userId: $("team-user-id").value, email: $("team-email").value.trim(), role: $("team-role").value, status: $("team-status").value, permissions };
+  const isNew = !$("team-user-id").value; const payload = { action: isNew ? "add_team_member" : "update_team_member", userId: $("team-user-id").value, email: $("team-email").value.trim(), role: $("team-role").value, status: $("team-status").value, permissions, mfaRequired: $("team-mfa").checked, reason: $("team-reason").value.trim() };
+  if (!payload.reason) { $("team-error").textContent = "A reason is required for staff access changes."; return; }
   try { await callAdmin("", { method: "POST", body: JSON.stringify(payload) }); $("team-modal").hidden = true; await loadDashboard(); } catch (error) { $("team-error").textContent = error.message || "Unable to update team access."; }
 });
 document.querySelectorAll("[data-close-plan]").forEach((element) => element.addEventListener("click", () => { $("plan-modal").hidden = true; }));
