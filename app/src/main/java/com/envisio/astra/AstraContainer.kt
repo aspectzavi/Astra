@@ -18,9 +18,18 @@ import com.envisio.astra.billing.AccessClient
 import com.envisio.astra.history.StudyHistoryClient
 import com.envisio.astra.referral.ReferralClient
 import com.envisio.astra.profile.ProfileClient
+import com.envisio.astra.books.BooksClient
+import com.envisio.astra.dictionary.DictionaryClient
+import com.envisio.astra.audiobooks.AudioBooksClient
+import com.envisio.astra.study.AstraStudyRoomDatabase
+import com.envisio.astra.study.StudyRepository
 import io.ktor.client.HttpClient
 
 class AstraContainer(private val context: Context) {
+
+    val studyRepository: StudyRepository by lazy {
+        StudyRepository(context, AstraStudyRoomDatabase.create(context))
+    }
 
     val appConfig: AppConfig by lazy {
         AppConfig(context)
@@ -85,4 +94,12 @@ class AstraContainer(private val context: Context) {
     val profileClient: ProfileClient by lazy {
         ProfileClient(httpClient)
     }
+
+    val booksClient: BooksClient by lazy {
+        BooksClient(httpClient)
+    }
+
+    val dictionaryClient: DictionaryClient by lazy { DictionaryClient(httpClient) }
+
+    val audioBooksClient: AudioBooksClient by lazy { AudioBooksClient(httpClient) }
 }

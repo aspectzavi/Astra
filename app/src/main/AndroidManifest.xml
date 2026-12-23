@@ -65,6 +65,11 @@
         <activity android:name=".AboutActivity" android:exported="false" android:label="About Astra" />
         <activity android:name=".history.HistoryActivity" android:exported="false" android:label="Study history" />
         <activity android:name=".referral.ReferralActivity" android:exported="false" android:label="Refer &amp; earn" />
+        <activity android:name=".books.BooksActivity" android:exported="false" android:label="Astra Books" />
+        <activity android:name=".books.BookDetailsActivity" android:exported="false" android:label="Book details" />
+        <activity android:name=".books.ReaderActivity" android:exported="false" android:label="Astra reader" />
+        <activity android:name=".dictionary.DictionaryActivity" android:exported="false" android:label="Dictionary" />
+        <activity android:name=".audiobooks.AudioBooksActivity" android:exported="false" android:label="Audio library" />
 
         <activity
             android:name=".ProjectionPermissionActivity"

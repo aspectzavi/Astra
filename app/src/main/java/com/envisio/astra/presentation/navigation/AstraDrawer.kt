@@ -16,6 +16,8 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
@@ -50,7 +52,9 @@ fun AstraDrawerContent(
     onOpenAbout: () -> Unit,
     onSignOut: () -> Unit,
     onOpenHistory: () -> Unit = {},
-    onOpenBooks: () -> Unit = {}
+    onOpenBooks: () -> Unit = {},
+    onOpenDictionary: (() -> Unit)? = null,
+    onOpenAudioBooks: (() -> Unit)? = null
 ) {
     ModalDrawerSheet(drawerContainerColor = MatteSurface, modifier = Modifier.width(328.dp)) {
         Column(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
@@ -68,6 +72,8 @@ fun AstraDrawerContent(
             DrawerItem("Study tools", Icons.Default.School, onClose, onOpenStudy, selected = true)
             DrawerItem("Study history", Icons.Default.History, onClose, onOpenHistory)
             DrawerItem("Books library", Icons.Default.AutoStories, onClose, onOpenBooks)
+            onOpenDictionary?.let { DrawerItem("Dictionary", Icons.Default.MenuBook, onClose, it) }
+            onOpenAudioBooks?.let { DrawerItem("Audio library", Icons.Default.Headphones, onClose, it) }
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = BorderGray, modifier = Modifier.padding(horizontal = 20.dp))
             DrawerSectionLabel("ACCOUNT")

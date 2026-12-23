@@ -31,6 +31,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import com.envisio.astra.core.update.AstraRelease
 import com.envisio.astra.core.update.AstraUpdateManifest
+import com.envisio.astra.navigation.AstraNavigator
+import com.envisio.astra.navigation.AstraRoute
 
 class MainActivity : ComponentActivity() {
 
@@ -40,6 +42,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var viewModel: HomeViewModel
     private lateinit var authViewModel: AuthViewModel
+    private val navigator by lazy { AstraNavigator(this) }
     private var presenceJob: Job? = null
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -92,9 +95,11 @@ class MainActivity : ComponentActivity() {
             container.nvidiaAiClient,
             container.pdfDocumentProcessor,
             container.studyImageProcessor,
-            container.accessClient
+            container.accessClient,
+            container.studyRepository
         )
         viewModel = ViewModelProvider(this, factory)[HomeViewModel::class.java]
+        handleImportedBookIntent(intent)
         authViewModel = ViewModelProvider(
             this,
             AuthViewModel.Factory(AuthRepository())
@@ -114,6 +119,7 @@ class MainActivity : ComponentActivity() {
             if (authState.isAuthenticated && authState.isEmailVerified &&
                 !authState.isPasswordRecovery && !authState.isPasswordUpdate
             ) {
+                navigator.currentEmail = authState.email
                 HomeScreen(
                     uiState = uiState,
                     authEmail = authState.email,
@@ -137,17 +143,14 @@ class MainActivity : ComponentActivity() {
                     onUpdateNotes = { notes -> viewModel.updateNotes(notes) },
                     onExportPdf = { exportPdf(viewModel.pdfExportText()) },
                     onResetPassword = { authViewModel.sendPasswordReset(authState.email) }
-                    ,onOpenSettings = { startActivity(Intent(this, SettingsActivity::class.java)) }
-                    ,onOpenPayments = {
-                        startActivity(Intent(this, com.envisio.astra.payments.PaymentActivity::class.java).apply {
-                            putExtra(com.envisio.astra.payments.PaymentActivity.EXTRA_EMAIL, authState.email)
-                        })
-                    }
-                    ,onOpenProfile = {
-                        startActivity(Intent(this, ProfileActivity::class.java).putExtra(ProfileActivity.EXTRA_EMAIL, authState.email))
-                    }
-                    ,onOpenAbout = { startActivity(Intent(this, AboutActivity::class.java)) }
-                    ,onOpenHistory = { startActivity(Intent(this, com.envisio.astra.history.HistoryActivity::class.java)) }
+                    ,onOpenSettings = { navigator.open(AstraRoute.Settings) }
+                    ,onOpenPayments = { navigator.open(AstraRoute.Payments(authState.email)) }
+                    ,onOpenProfile = { navigator.open(AstraRoute.Profile) }
+                    ,onOpenAbout = { navigator.open(AstraRoute.About) }
+                    ,onOpenHistory = { navigator.open(AstraRoute.History) }
+                    ,onOpenBooks = { navigator.open(AstraRoute.Books) }
+                    ,onOpenDictionary = { navigator.open(AstraRoute.Dictionary) }
+                    ,onOpenAudioBooks = { navigator.open(AstraRoute.AudioBooks) }
                 )
             } else {
                 AuthScreen(
@@ -204,12 +207,19 @@ class MainActivity : ComponentActivity() {
         if (intent.action == ACTION_REQUEST_PROJECTION) {
             launchScreenCaptureRequest()
         }
+        handleImportedBookIntent(intent)
     }
 
     private fun launchScreenCaptureRequest() {
         val projectionManager =
             getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         screenCaptureLauncher.launch(projectionManager.createScreenCaptureIntent())
+    }
+
+    private fun handleImportedBookIntent(incoming: Intent?) {
+        if (incoming?.action != ACTION_IMPORT_BOOK_PDF) return
+        val uri = incoming.data ?: return
+        viewModel.importPdf(uri)
     }
 
     private fun requestNotificationPermission() {
@@ -295,6 +305,8 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_REQUEST_PROJECTION = "com.envisio.astra.action.REQUEST_PROJECTION"
+        const val ACTION_IMPORT_BOOK_PDF = "com.envisio.astra.action.IMPORT_BOOK_PDF"
+        const val EXTRA_IMPORTED_BOOK_TITLE = "imported_book_title"
         private const val KEY_LAST_CHECK = "last_check_at"
         private const val KEY_LAST_PROMPTED_VERSION = "last_prompted_version"
         private const val UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
