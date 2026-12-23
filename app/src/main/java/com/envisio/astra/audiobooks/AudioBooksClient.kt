@@ -5,13 +5,14 @@ import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class LibriVoxResponse(val books: List<LibriVoxBook> = emptyList())
 
 @Serializable
 data class LibriVoxBook(
-    val id: Int = 0,
+    val id: String = "",
     val title: String = "Untitled audiobook",
     val description: String? = null,
     val language: String? = null,
@@ -39,7 +40,7 @@ data class LibriVoxAuthor(
 data class LibriVoxSection(
     val title: String? = null,
     val listen_url: String? = null,
-    val section_number: Int? = null
+    val section_number: String? = null
 )
 
 class AudioBooksClient(private val httpClient: HttpClient) {
@@ -47,7 +48,7 @@ class AudioBooksClient(private val httpClient: HttpClient) {
         parameter("format", "json")
         parameter("extended", "1")
         parameter("coverart", "1")
-        parameter("limit", 30)
+        parameter("limit", 50)
         if (query.isBlank()) parameter("genre", "education") else parameter("title", query.trim())
     }.body<LibriVoxResponse>().books
 }
