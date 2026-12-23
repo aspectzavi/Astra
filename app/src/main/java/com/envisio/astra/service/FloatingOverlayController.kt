@@ -38,8 +38,11 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.envisio.astra.core.logging.AppLogger
+import com.envisio.astra.domain.model.QuizCaptureMode
 import com.envisio.astra.presentation.overlay.FloatingResultCard
 import com.envisio.astra.presentation.state.OverlayState
+import com.envisio.astra.presentation.state.OverlayEvent
+import com.envisio.astra.presentation.state.OverlayStateMachine
 import com.envisio.astra.presentation.theme.AccentPurple
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,7 +74,14 @@ class FloatingOverlayController(
     private var savedPanelHeight: Int? = null
 
     private val _overlayState = MutableStateFlow<OverlayState>(OverlayState.Idle)
+    private val stateMachine = OverlayStateMachine()
     val overlayState: StateFlow<OverlayState> = _overlayState.asStateFlow()
+    private val _captureMode = MutableStateFlow(QuizCaptureMode.MANUAL)
+    private val _capturedPageCount = MutableStateFlow(0)
+    private val _resultCollapsed = MutableStateFlow(false)
+    val captureMode: StateFlow<QuizCaptureMode> = _captureMode.asStateFlow()
+    val capturedPageCount: StateFlow<Int> = _capturedPageCount.asStateFlow()
+    val resultCollapsed: StateFlow<Boolean> = _resultCollapsed.asStateFlow()
 
     private val touchSlop: Int = ViewConfiguration.get(context).scaledTouchSlop
 
@@ -102,10 +112,12 @@ class FloatingOverlayController(
         }
         val buttonView = ComposeView(context).apply {
             val sizePx = (56 * context.resources.displayMetrics.density).toInt()
-            layoutParams = FrameLayout.LayoutParams((230 * context.resources.displayMetrics.density).toInt(), sizePx)
+            layoutParams = FrameLayout.LayoutParams((300 * context.resources.displayMetrics.density).toInt(), sizePx)
             isClickable = true
             setContent {
-                AstraFabContent()
+                val currentMode by captureMode.collectAsState()
+                val currentPageCount by capturedPageCount.collectAsState()
+                AstraFabContent(currentMode, currentPageCount)
             }
         }
         setupViewTreeOwners(buttonContainer)
@@ -168,7 +180,8 @@ class FloatingOverlayController(
                         val density = context.resources.displayMetrics.density
                         when {
                             event.x < 76 * density -> onFabClick()
-                            event.x < 154 * density -> onAnswerQuiz()
+                            event.x < 150 * density -> onAddPage()
+                            event.x < 225 * density -> onAnswerQuiz()
                             else -> onSwitchQuizMode()
                         }
                     }
@@ -185,15 +198,19 @@ class FloatingOverlayController(
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getSize(displaySize)
 
-        val maxX = displaySize.x - (240 * context.resources.displayMetrics.density).toInt()
-        val maxY = displaySize.y - 120
+        val overlayWidth = fabView?.width?.takeIf { it > 0 }
+            ?: (300 * context.resources.displayMetrics.density).toInt()
+        val overlayHeight = fabView?.height?.takeIf { it > 0 }
+            ?: (56 * context.resources.displayMetrics.density).toInt()
+        val maxX = displaySize.x - overlayWidth - 10
+        val maxY = displaySize.y - overlayHeight - 10
 
         params.x = params.x.coerceIn(10, maxX)
         params.y = params.y.coerceIn(10, maxY)
     }
 
     fun showResultPanel(state: OverlayState) {
-        _overlayState.value = state
+        render(stateMachine.dispatch(OverlayEvent.External(state)).renderedState)
 
         if (resultOverlayView == null) {
             createResultPanelWindow()
@@ -201,7 +218,38 @@ class FloatingOverlayController(
     }
 
     fun updateState(state: OverlayState) {
+        render(stateMachine.dispatch(OverlayEvent.External(state)).renderedState)
+    }
+
+    fun beginCapture() {
+        render(stateMachine.dispatch(OverlayEvent.CaptureStarted).renderedState)
+        if (resultOverlayView == null) createResultPanelWindow()
+    }
+
+    fun pageCollected(count: Int) = render(stateMachine.dispatch(OverlayEvent.PageCollected(count)).renderedState)
+
+    fun collectionFinished(count: Int) = render(stateMachine.dispatch(OverlayEvent.CollectionFinished(count)).renderedState)
+
+    fun beginAnswer(count: Int) {
+        render(stateMachine.dispatch(OverlayEvent.AnswerStarted(count)).renderedState)
+        if (resultOverlayView == null) createResultPanelWindow()
+    }
+
+    fun answerReady(answer: String, explanation: String?, modelUsed: String?, pageCount: Int) =
+        render(stateMachine.dispatch(OverlayEvent.AnswerReady(answer, explanation, modelUsed, pageCount)).renderedState)
+
+    fun failed(message: String, retryable: Boolean, pageCount: Int = 0) =
+        render(stateMachine.dispatch(OverlayEvent.Failed(message, retryable, pageCount)).renderedState)
+
+    fun resetState() = render(stateMachine.dispatch(OverlayEvent.Reset).renderedState)
+
+    private fun render(state: OverlayState) {
         _overlayState.value = state
+    }
+
+    fun updateCaptureStatus(mode: QuizCaptureMode, pageCount: Int) {
+        _captureMode.value = mode
+        _capturedPageCount.value = pageCount.coerceAtLeast(0)
     }
 
     private fun createResultPanelWindow() {
@@ -247,8 +295,99 @@ class FloatingOverlayController(
             setContent {
                 // Collect the flow as Compose state so result updates redraw the panel.
                 val currentState by overlayState.collectAsState()
+                val currentMode by captureMode.collectAsState()
+                val currentPageCount by capturedPageCount.collectAsState()
+                val isResultCollapsed by resultCollapsed.collectAsState()
                 FloatingResultCard(
                     state = currentState,
+                    capturedPageCount = currentPageCount,
+                    captureMode = currentMode,
+                    isCollapsed = isResultCollapsed,
+                    onClose = { hideResultPanel() },
+                    onRetry = { onRetryClick() },
+                    onCaptureNew = { onFabClick() },
+                    onAddPage = { onAddPage() },
+                    onAnswerQuiz = { onAnswerQuiz() },
+                    onSwitchQuizMode = { onSwitchQuizMode() },
+                    onToggleCollapsed = { _resultCollapsed.value = !_resultCollapsed.value },
+                    onTogglePassThrough = { enablePassThrough() },
+                    onFollowUp = onFollowUp
+                )
+            }
+        }
+
+        setupViewTreeOwners(container)
+        container.addView(composeView)
+
+        // Keep the close/collapse buttons interactive while exposing the title
+        // area as a native drag handle.
+        val dragHandle = View(context).apply {
+            val handleHeight = (56 * context.resources.displayMetrics.density).toInt()
+            val actionButtonsWidth = (140 * context.resources.displayMetrics.density).toInt()
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                handleHeight
+            ).apply {
+                leftMargin = (48 * context.resources.displayMetrics.density).toInt()
+                rightMargin = actionButtonsWidth
+            }
+        }
+        container.addView(dragHandle)
+        setupResultDragListener(dragHandle)
+
+        val resizeHandle = TextView(context).apply {
+            val handleSize = (40 * context.resources.displayMetrics.density).toInt()
+            layoutParams = FrameLayout.LayoutParams(handleSize, handleSize).apply {
+                gravity = Gravity.TOP or Gravity.START
+            }
+            text = "↘"
+            textSize = 18f
+            setTextColor(android.graphics.Color.WHITE)
+            alpha = 0.65f
+            gravity = Gravity.CENTER
+            contentDescription = "Resize answer panel"
+        }
+        container.addView(resizeHandle)
+        setupResultResizeListener(resizeHandle)
+
+        try {
+            windowManager.addView(container, params)
+            this.resultOverlayView = container
+            AppLogger.i(TAG, "Result overlay window added.")
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "Failed to add result overlay window", e)
+        }
+    }
+
+    fun toggleResultCollapsed() {
+        _resultCollapsed.value = !_resultCollapsed.value
+    }
+
+    fun hideResultPanel() {
+        resultOverlayParams?.let { params ->
+            savedPanelX = params.x
+            savedPanelY = params.y
+            if (params.width > 0) savedPanelWidth = params.width
+
+            val measuredHeight = resultOverlayView?.height ?: 0
+            if (measuredHeight > 0) savedPanelHeight = measuredHeight
+            else if (params.height > 0) savedPanelHeight = params.height
+        }
+
+        resultOverlayView?.let {
+            try {
+                windowManager.removeView(it)
+                AppLogger.i(TAG, "Result overlay window removed.")
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "Error removing result overlay window", e)
+            }
+        }
+        resultOverlayView = null
+        resultPanelPassThrough = false
+        _overlayState.value = OverlayState.Idle
+    }
+
+    /* Legacy duplicated window block retained only as a comment during migration.
                     onClose = { hideResultPanel() },
                     onRetry = { onRetryClick() },
                     onCaptureNew = { onFabClick() },
@@ -328,6 +467,8 @@ class FloatingOverlayController(
         _overlayState.value = OverlayState.Idle
     }
 
+    */
+
     private fun enablePassThrough() {
         val overlay = resultOverlayView ?: return
         val params = resultOverlayParams ?: return
@@ -382,7 +523,9 @@ class FloatingOverlayController(
 
                 MotionEvent.ACTION_MOVE -> {
                     params.x = initialX + (event.rawX - initialTouchX).toInt()
-                    params.y = initialY + (event.rawY - initialTouchY).toInt()
+                    // This window is bottom-gravity anchored: a larger y offset
+                    // moves it upward, so invert the finger's vertical delta.
+                    params.y = initialY - (event.rawY - initialTouchY).toInt()
                     try {
                         windowManager.updateViewLayout(resultOverlayView, params)
                     } catch (e: Exception) {
@@ -510,9 +653,9 @@ class FloatingOverlayController(
 }
 
 @Composable
-private fun AstraFabContent() {
+private fun AstraFabContent(mode: QuizCaptureMode, pageCount: Int) {
     Surface(
-        modifier = Modifier.size(width = 230.dp, height = 56.dp),
+        modifier = Modifier.size(width = 300.dp, height = 56.dp),
         shape = CircleShape,
         color = AccentPurple,
         shadowElevation = 8.dp
@@ -526,9 +669,10 @@ private fun AstraFabContent() {
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Scan", fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.White)
-                Text("Send", fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.White)
-                Text("Mode", fontSize = 13.sp, color = androidx.compose.ui.graphics.Color.White)
+                Text("Scan", fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White)
+                Text("Capture", fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White)
+                Text("Send $pageCount", fontSize = 12.sp, color = androidx.compose.ui.graphics.Color.White)
+                Text(if (mode == QuizCaptureMode.AUTOMATIC) "Mode: Auto" else "Mode: Manual", fontSize = 11.sp, color = androidx.compose.ui.graphics.Color.White)
             }
             /*
             Text(

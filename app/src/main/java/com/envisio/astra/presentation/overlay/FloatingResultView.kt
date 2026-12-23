@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.envisio.astra.presentation.state.OverlayState
+import com.envisio.astra.domain.model.QuizCaptureMode
 import com.envisio.astra.presentation.theme.AccentPurple
 import com.envisio.astra.presentation.theme.AstraTheme
 import com.envisio.astra.presentation.theme.BorderGray
@@ -65,12 +66,16 @@ import com.envisio.astra.presentation.theme.TextSecondary
 @Composable
 fun FloatingResultCard(
     state: OverlayState,
+    capturedPageCount: Int,
+    captureMode: QuizCaptureMode,
+    isCollapsed: Boolean,
     onClose: () -> Unit,
     onRetry: () -> Unit,
     onCaptureNew: () -> Unit,
     onAddPage: () -> Unit,
     onAnswerQuiz: () -> Unit,
     onSwitchQuizMode: () -> Unit,
+    onToggleCollapsed: () -> Unit,
     onTogglePassThrough: () -> Unit,
     onFollowUp: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -115,18 +120,31 @@ fun FloatingResultCard(
                         )
                     }
 
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close Answer Panel",
-                            tint = TextSecondary
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onToggleCollapsed) {
+                            Text(if (isCollapsed) "Expand" else "Collapse", color = TextSecondary, fontSize = 12.sp)
+                        }
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Hide Answer Panel",
+                                tint = TextSecondary
+                            )
+                        }
                     }
                 }
 
+                if (isCollapsed) {
+                    Text(
+                        text = "Answer panel collapsed — use Expand to continue.",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                } else {
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Content Area
@@ -318,11 +336,9 @@ fun FloatingResultCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                val collectedPages = when (state) {
-                    is OverlayState.Success -> state.pageCount
-                    is OverlayState.Error -> state.pageCount
-                    else -> 0
-                }
+                // This count comes from the session, not from the last answer state.
+                // It therefore remains visible while Astra is processing or after an error.
+                val collectedPages = capturedPageCount
                 if (collectedPages > 0) {
                     Button(
                         onClick = onAnswerQuiz,
@@ -391,7 +407,11 @@ fun FloatingResultCard(
                             }
                         }
                         TextButton(onClick = onSwitchQuizMode) {
-                            Text("Switch mode", fontSize = 12.sp, color = TextSecondary)
+                            Text(
+                                if (captureMode == QuizCaptureMode.AUTOMATIC) "Mode: Automatic" else "Mode: Manual",
+                                fontSize = 12.sp,
+                                color = TextSecondary
+                            )
                         }
                         TextButton(onClick = onTogglePassThrough) {
                             Text("Use app", fontSize = 12.sp, color = TextSecondary)
@@ -419,9 +439,14 @@ fun FloatingResultCard(
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = AccentPurple)
                         ) {
-                            Text("Capture Screen", fontSize = 13.sp, color = TextPrimary)
+                            Text(
+                                if (captureMode == QuizCaptureMode.AUTOMATIC) "Collect page" else "Scan screen",
+                                fontSize = 13.sp,
+                                color = TextPrimary
+                            )
                         }
                     }
+                }
                 }
             }
         }

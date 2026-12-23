@@ -18,6 +18,7 @@ import com.envisio.astra.domain.model.QuizCaptureMode
 import com.envisio.astra.domain.usecase.QuizSessionManager
 import com.envisio.astra.ocr.TextRecognitionProcessor
 import com.envisio.astra.presentation.state.OverlayState
+import com.envisio.astra.study.StudyRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,11 +35,13 @@ class FloatingWidgetService : Service() {
     private lateinit var ocrProcessor: TextRecognitionProcessor
     private lateinit var answerScreenTextUseCase: AnswerScreenTextUseCase
     private lateinit var studyHistoryClient: com.envisio.astra.history.StudyHistoryClient
+    private lateinit var studyRepository: StudyRepository
     private lateinit var overlayController: FloatingOverlayController
     private lateinit var quizSessionManager: QuizSessionManager
 
     private var activeProcessingJob: Job? = null
     private var lastExtractedText: String? = null
+    private var lastAiAnswer: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -50,14 +53,19 @@ class FloatingWidgetService : Service() {
         ocrProcessor = container.ocrProcessor
         answerScreenTextUseCase = container.answerScreenTextUseCase
         studyHistoryClient = container.studyHistoryClient
+        studyRepository = container.studyRepository
         quizSessionManager = QuizSessionManager(container.appConfig.quizCaptureMode)
 
         overlayController = FloatingOverlayController(
             context = this,
             onFabClick = {
                 if (!overlayController.restoreTouchIfPassThrough()) {
-                    val mode = (application as AssistantApplication).container.appConfig.quizCaptureMode
-                    triggerScreenAnalysis(answerImmediately = mode == QuizCaptureMode.MANUAL)
+                    val mode = quizSessionManager.session.mode
+                    triggerScreenAnalysis(
+                        appendToSession = mode == QuizCaptureMode.AUTOMATIC &&
+                            quizSessionManager.session.pages.isNotEmpty(),
+                        answerImmediately = mode == QuizCaptureMode.MANUAL
+                    )
                 }
             },
             onRetryClick = { retryAnalysis() },
@@ -65,6 +73,10 @@ class FloatingWidgetService : Service() {
             onAnswerQuiz = { answerCollectedQuiz() },
             onSwitchQuizMode = { switchQuizMode() },
             onFollowUp = { question -> answerFollowUp(question) }
+        )
+        overlayController.updateCaptureStatus(
+            container.appConfig.quizCaptureMode,
+            quizSessionManager.session.pages.size
         )
 
         projectionController.setOnProjectionStoppedListener {
@@ -86,7 +98,12 @@ class FloatingWidgetService : Service() {
                 startForegroundWithNotification()
                 overlayController.showFloatingWidget()
                 if (intent?.getBooleanExtra(EXTRA_CAPTURE_AFTER_START, false) == true) {
-                    triggerScreenAnalysis()
+                    val mode = quizSessionManager.session.mode
+                    triggerScreenAnalysis(
+                        appendToSession = mode == QuizCaptureMode.AUTOMATIC &&
+                            quizSessionManager.session.pages.isNotEmpty(),
+                        answerImmediately = mode == QuizCaptureMode.MANUAL
+                    )
                 }
             }
 
@@ -105,7 +122,12 @@ class FloatingWidgetService : Service() {
             }
 
             ACTION_CAPTURE -> {
-                triggerScreenAnalysis()
+                val mode = quizSessionManager.session.mode
+                triggerScreenAnalysis(
+                    appendToSession = mode == QuizCaptureMode.AUTOMATIC &&
+                        quizSessionManager.session.pages.isNotEmpty(),
+                    answerImmediately = mode == QuizCaptureMode.MANUAL
+                )
             }
 
             ACTION_AUTO_VIEW_CHANGED -> {
@@ -183,7 +205,7 @@ class FloatingWidgetService : Service() {
         if (!projectionController.hasValidAuthorization()) {
             // Show the scan panel immediately. The transparent permission
             // activity will return here and continue the scan automatically.
-            overlayController.showResultPanel(OverlayState.Processing)
+            overlayController.beginCapture()
             requestScreenCapturePermission()
             return
         }
@@ -195,6 +217,9 @@ class FloatingWidgetService : Service() {
         if (!appendToSession) {
             quizSessionManager = QuizSessionManager((application as AssistantApplication).container.appConfig.quizCaptureMode)
             lastExtractedText = null
+            lastAiAnswer = null
+            overlayController.updateCaptureStatus(quizSessionManager.session.mode, 0)
+            overlayController.resetState()
         }
 
         activeProcessingJob = serviceScope.launch {
@@ -214,7 +239,7 @@ class FloatingWidgetService : Service() {
 
                 // The screen is now safely captured, so showing the processing
                 // panel cannot contaminate the screenshot being analyzed.
-                overlayController.showResultPanel(OverlayState.Processing)
+                overlayController.beginCapture()
 
                 val ocrResult = try {
                     ocrProcessor.processImage(bitmap)
@@ -223,14 +248,16 @@ class FloatingWidgetService : Service() {
                 }
 
                 if (ocrResult.isEmpty) {
-                    overlayController.updateState(
-                        OverlayState.Error("No readable text found on screen.", isRetryable = true)
-                    )
+                    overlayController.failed("No readable text found on screen.", retryable = true)
                     return@launch
                 }
 
                 val added = quizSessionManager.addPage(ocrResult.fullText)
                 lastExtractedText = quizSessionManager.session.combinedText
+                overlayController.updateCaptureStatus(
+                    quizSessionManager.session.mode,
+                    quizSessionManager.session.pages.size
+                )
 
                 if (added) {
                     val page = quizSessionManager.session.pages.last()
@@ -241,22 +268,27 @@ class FloatingWidgetService : Service() {
                             text = page.text,
                             contentHash = page.contentHash,
                         )
+                        studyRepository.saveDocument(
+                            kind = StudyRepository.KIND_SCREEN_SCAN,
+                            name = "Screen scan page ${page.number}",
+                            content = page.text
+                        )
                     }
                 }
 
                 if (!answerImmediately) {
                     if (!added) {
-                        overlayController.updateState(
-                            OverlayState.Success(
-                                answer = "No new page detected. Automatic collection stopped.",
-                                pageCount = quizSessionManager.session.pages.size
-                            )
-                        )
+                        overlayController.collectionFinished(quizSessionManager.session.pages.size)
                         return@launch
                     }
-                    overlayController.updateState(
-                        OverlayState.Success(
-                            answer = "Page ${quizSessionManager.session.pages.size} added. Continue collecting pages or answer the quiz.",
+                        overlayController.pageCollected(quizSessionManager.session.pages.size)
+                        overlayController.updateState(
+                            OverlayState.Success(
+                                answer = if (quizSessionManager.session.pages.size >= MAX_AUTOMATIC_PAGES) {
+                                "Automatic collection reached the limit. Collected ${quizSessionManager.session.pages.size} pages. Tap Send to ask Astra using all collected pages."
+                            } else {
+                                "Page ${quizSessionManager.session.pages.size} added. Continue collecting pages or tap Send when finished."
+                            },
                             pageCount = quizSessionManager.session.pages.size
                         )
                     )
@@ -266,19 +298,25 @@ class FloatingWidgetService : Service() {
                         serviceScope.launch {
                             delay(700L)
                             if (!QuizAccessibilityService.requestScroll()) {
-                                overlayController.updateState(
-                            OverlayState.Error(
-                                "Automatic collection could not scroll the current app. You can send the pages collected or continue manually.",
-                                isRetryable = false,
-                                pageCount = quizSessionManager.session.pages.size
+                                val count = quizSessionManager.session.pages.size
+                                if (count > 0) {
+                                    overlayController.collectionFinished(count)
+                                } else {
+                                    overlayController.updateState(
+                                        OverlayState.Error(
+                                            "Automatic collection needs accessibility permission and a scrollable page.",
+                                            isRetryable = false,
+                                            pageCount = 0
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                     }
                     return@launch
                 }
 
+                overlayController.beginAnswer(quizSessionManager.session.pages.size)
                 val result = if (quizSessionManager.session.pages.size > 1) {
                     answerScreenTextUseCase.answerQuiz(quizSessionManager.session.pages, quizSessionManager.session.id)
                 } else {
@@ -286,30 +324,36 @@ class FloatingWidgetService : Service() {
                 }
                 when (result) {
                     is AppResult.Success -> {
-                        overlayController.updateState(
-                            OverlayState.Success(
-                                answer = result.data.answer,
-                                explanation = result.data.explanation,
-                                modelUsed = result.data.modelUsed,
-                                pageCount = quizSessionManager.session.pages.size
-                            )
+                        lastAiAnswer = result.data.answer
+                        studyRepository.saveConversationMessage(
+                            quizSessionManager.session.id,
+                            "screen_scan",
+                            "assistant",
+                            result.data.answer
                         )
+                        val directScan = answerImmediately &&
+                            quizSessionManager.session.mode == QuizCaptureMode.MANUAL
+                        overlayController.answerReady(
+                            answer = result.data.answer,
+                            explanation = result.data.explanation,
+                            modelUsed = result.data.modelUsed,
+                            pageCount = quizSessionManager.session.pages.size
+                        )
+                        if (directScan) {
+                            // A direct Manual scan is already answered. Keep its
+                            // follow-up context, but remove it from the Send queue.
+                            quizSessionManager.clear()
+                            overlayController.updateCaptureStatus(QuizCaptureMode.MANUAL, 0)
+                        }
                     }
 
                     is AppResult.Error -> {
-                        overlayController.updateState(
-                            OverlayState.Error(
-                                message = result.message,
-                                isRetryable = result.isRetryable
-                            )
-                        )
+                        overlayController.failed(result.message, result.isRetryable, quizSessionManager.session.pages.size)
                     }
                 }
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Error during screen analysis flow", e)
-                overlayController.updateState(
-                    OverlayState.Error("An unexpected error occurred: ${e.localizedMessage}", isRetryable = true)
-                )
+                overlayController.failed("An unexpected error occurred: ${e.localizedMessage}", retryable = true, pageCount = quizSessionManager.session.pages.size)
             }
         }
     }
@@ -317,35 +361,23 @@ class FloatingWidgetService : Service() {
     private fun retryAnalysis() {
         val text = lastExtractedText
         if (!text.isNullOrBlank()) {
-            overlayController.updateState(OverlayState.Processing)
+            overlayController.beginAnswer(quizSessionManager.session.pages.size)
             activeProcessingJob = serviceScope.launch {
                 try {
                     val result = answerScreenTextUseCase(text, quizSessionManager.session.id)
                     when (result) {
                         is AppResult.Success -> {
-                            overlayController.updateState(
-                                OverlayState.Success(
-                                    answer = result.data.answer,
-                                    explanation = result.data.explanation,
-                                    modelUsed = result.data.modelUsed
-                                )
-                            )
+                            lastAiAnswer = result.data.answer
+                            overlayController.answerReady(result.data.answer, result.data.explanation, result.data.modelUsed, quizSessionManager.session.pages.size.coerceAtLeast(1))
                         }
 
                         is AppResult.Error -> {
-                            overlayController.updateState(
-                                OverlayState.Error(result.message, result.isRetryable)
-                            )
+                            overlayController.failed(result.message, result.isRetryable, quizSessionManager.session.pages.size)
                         }
                     }
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "Error during retry analysis flow", e)
-                    overlayController.updateState(
-                        OverlayState.Error(
-                            message = e.localizedMessage ?: "An unexpected error occurred.",
-                            isRetryable = true
-                        )
-                    )
+                    overlayController.failed(e.localizedMessage ?: "An unexpected error occurred.", retryable = true, pageCount = quizSessionManager.session.pages.size)
                 }
             }
         } else {
@@ -356,12 +388,20 @@ class FloatingWidgetService : Service() {
     private fun captureAdditionalPage() {
         if ((application as AssistantApplication).container.appConfig.quizCaptureMode == QuizCaptureMode.AUTOMATIC) {
             if (!QuizAccessibilityService.requestScroll()) {
+                val count = quizSessionManager.session.pages.size
                 overlayController.updateState(
-                    OverlayState.Error(
-                        "Automatic mode needs accessibility permission and a scrollable quiz page.",
-                        isRetryable = false,
-                        pageCount = quizSessionManager.session.pages.size
-                    )
+                    if (count > 0) {
+                        OverlayState.Success(
+                            "Automatic collection finished. Collected $count page${if (count == 1) "" else "s"}. Tap Send to ask Astra using all collected pages.",
+                            pageCount = count
+                        )
+                    } else {
+                        OverlayState.Error(
+                            "Automatic mode needs accessibility permission and a scrollable quiz page.",
+                            isRetryable = false,
+                            pageCount = 0
+                        )
+                    }
                 )
             }
         } else {
@@ -371,32 +411,49 @@ class FloatingWidgetService : Service() {
 
     private fun answerCollectedQuiz() {
         if (quizSessionManager.session.pages.isEmpty()) {
-            triggerScreenAnalysis()
+            overlayController.updateState(
+                OverlayState.Error(
+                    "Capture at least one screen before sending it to Astra.",
+                    isRetryable = false,
+                    pageCount = 0
+                )
+            )
             return
         }
-        overlayController.updateState(OverlayState.Processing)
+        val collectedCount = quizSessionManager.session.pages.size
+        overlayController.beginAnswer(collectedCount)
         activeProcessingJob = serviceScope.launch {
             when (val result = answerScreenTextUseCase.answerQuiz(quizSessionManager.session.pages, quizSessionManager.session.id)) {
-                is AppResult.Success -> overlayController.updateState(
-                    OverlayState.Success(result.data.answer, result.data.explanation, result.data.modelUsed, quizSessionManager.session.pages.size)
-                )
-                is AppResult.Error -> overlayController.updateState(
-                    OverlayState.Error(result.message, result.isRetryable, quizSessionManager.session.pages.size)
-                )
+                is AppResult.Success -> {
+                    lastAiAnswer = result.data.answer
+                    overlayController.answerReady(result.data.answer, result.data.explanation, result.data.modelUsed, collectedCount)
+                    // Sending completes this collection. The next Scan starts
+                    // a new session and cannot reuse these pages.
+                    quizSessionManager.clear()
+                    overlayController.updateCaptureStatus(quizSessionManager.session.mode, 0)
+                }
+                is AppResult.Error -> overlayController.failed(result.message, result.isRetryable, collectedCount)
             }
         }
     }
 
     private fun answerFollowUp(question: String) {
         if (activeProcessingJob?.isActive == true) return
-        overlayController.updateState(OverlayState.Processing)
-        val context = lastExtractedText.orEmpty().ifBlank { "No scan has been captured yet. Answer the student's study question directly." }
+        overlayController.beginAnswer(quizSessionManager.session.pages.size)
+        val context = buildString {
+            append(lastExtractedText.orEmpty().ifBlank { "No scan has been captured yet." })
+            lastAiAnswer?.takeIf { it.isNotBlank() }?.let {
+                append("\n\nLatest Astra answer:\n")
+                append(it)
+            }
+        }
         activeProcessingJob = serviceScope.launch {
             when (val result = answerScreenTextUseCase.answerFollowUp(question, context, quizSessionManager.session.id)) {
-                is AppResult.Success -> overlayController.updateState(
-                    OverlayState.Success(result.data.answer, result.data.explanation, result.data.modelUsed, quizSessionManager.session.pages.size.coerceAtLeast(1))
-                )
-                is AppResult.Error -> overlayController.updateState(OverlayState.Error(result.message, result.isRetryable, quizSessionManager.session.pages.size))
+                is AppResult.Success -> {
+                    lastAiAnswer = result.data.answer
+                    overlayController.answerReady(result.data.answer, result.data.explanation, result.data.modelUsed, quizSessionManager.session.pages.size.coerceAtLeast(1))
+                }
+                is AppResult.Error -> overlayController.failed(result.message, result.isRetryable, quizSessionManager.session.pages.size)
             }
         }
     }
@@ -409,6 +466,10 @@ class FloatingWidgetService : Service() {
             QuizCaptureMode.AUTOMATIC
         }
         quizSessionManager.switchMode(config.quizCaptureMode)
+        overlayController.updateCaptureStatus(
+            config.quizCaptureMode,
+            quizSessionManager.session.pages.size
+        )
         overlayController.updateState(
             OverlayState.Success(
                 answer = if (config.quizCaptureMode == QuizCaptureMode.AUTOMATIC) {
@@ -416,7 +477,7 @@ class FloatingWidgetService : Service() {
                 } else {
                     "Manual mode enabled. Capture each page yourself, then tap Send pages to Astra."
                 },
-                pageCount = 0
+                pageCount = quizSessionManager.session.pages.size
             )
         )
     }
