@@ -32,6 +32,7 @@ table { width: 100%; border-collapse: collapse; min-width: 760px; } th, td { pad
 
 /* Desktop navigation can collapse to a narrow icon strip. */
 .sidebar { transition: width .2s ease, padding .2s ease; }
+.screen[hidden] { display: none !important; }
 .dashboard-shell.sidebar-collapsed { grid-template-columns: 68px minmax(0, 1fr); gap: 20px; }
 .sidebar-brand { position: relative; }
 .sidebar-toggle { margin-left: auto; width: 28px; height: 28px; padding: 0; border: 1px solid #55456d; background: transparent; color: #dcd4e7; font-size: 20px; line-height: 1; }
