@@ -17,7 +17,7 @@ async function requireAdmin(request: Request) {
   if (!token) throw new Error("Unauthorized");
 
   const url = Deno.env.get("SUPABASE_URL");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY");
   if (!url || !serviceKey) throw new Error("Admin service is not configured.");
 
   // Authenticate the bearer token server-side. The service client is kept
