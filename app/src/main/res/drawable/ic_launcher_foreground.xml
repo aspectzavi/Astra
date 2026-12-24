@@ -3,7 +3,9 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#FF8BE4CF" android:pathData="M54,13 A41,41 0,1 0,54 95 A41,41 0,1 0,54 13 M54,21 A33,33 0,1 1,54 87 A33,33 0,1 1,54 21" />
-    <path android:fillColor="#FFF1FAF8" android:pathData="M54,25 L82,84 L68,84 L62,70 L46,70 L40,84 L26,84 L54,25 Z M54,43 L49,61 L59,61 Z" />
-    <path android:fillColor="#FF28C7A5" android:pathData="M47,65 L61,65 L64,72 L44,72 Z" />
+    <!-- Astra: a clean A mark with an orbit, built for legibility at launcher size. -->
+    <path android:fillColor="#FF5DE0C1" android:pathData="M54,12 A42,42 0,1 0,96 54 A42,42 0,0 0,92 36 L86,40 A34,34 0,1 1,84 30 L90,26 A42,42 0,0 0,54 12 Z" />
+    <path android:fillColor="#FFF4FFFC" android:pathData="M54,25 L82,84 L68,84 L62,70 L46,70 L40,84 L26,84 Z M54,43 L49,61 L59,61 Z" />
+    <path android:fillColor="#FF28C7A5" android:pathData="M44,65 L64,65 L67,72 L41,72 Z" />
+    <path android:fillColor="#FFFFD166" android:pathData="M76,20 L78,25 L83,27 L78,29 L76,34 L74,29 L69,27 L74,25 Z" />
 </vector>
