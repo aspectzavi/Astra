@@ -18,23 +18,22 @@ async function requireAdmin(request: Request) {
 
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  if (!url || !serviceKey || !anonKey) throw new Error("Admin service is not configured.");
+  if (!url || !serviceKey) throw new Error("Admin service is not configured.");
 
-  // Keep dashboard reads on the service-role client, but authenticate and read
-  // the current profile through the user's own RLS policy. This prevents a
-  // misconfigured service key from making a valid admin appear unlinked.
+  // Authenticate the bearer token server-side. The service client is kept
+  // inside the Edge Function and avoids relying on a separately configured
+  // anon/publishable secret or a profile RLS policy for admin bootstrap.
   const client = createClient(url, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const authClient = createClient(url, anonKey, {
+  const authClient = createClient(url, serviceKey, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { autoRefreshToken: false, persistSession: false },
   });
   const { data: userData, error: userError } = await authClient.auth.getUser(token);
   if (userError || !userData.user) throw new Error("Unauthorized");
 
-  const { data: profile, error: profileError } = await authClient
+  const { data: profile, error: profileError } = await client
     .from("profiles")
     .select("id,email,role,status,permissions,mfa_required")
     .eq("id", userData.user.id)
