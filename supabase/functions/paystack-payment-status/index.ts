@@ -11,6 +11,9 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { ...corsHeaders, "Content-Type": "application/json" },
 });
 
+const paystackFetch = (url: string, init: RequestInit = {}, timeoutMs = 20_000) =>
+  fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
@@ -37,7 +40,7 @@ Deno.serve(async (request) => {
     if (transaction.status === "pending") {
       const secret = Deno.env.get("PAYSTACK_SECRET_KEY");
       if (secret) {
-        const providerResponse = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+        const providerResponse = await paystackFetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
           headers: { Authorization: `Bearer ${secret}` },
         });
         if (providerResponse.ok) {
@@ -52,7 +55,11 @@ Deno.serve(async (request) => {
       }
     }
     return json({ status: transaction.status, message: transaction.provider_message, amountKes: transaction.amount_kes, planCode: transaction.plan_code });
-  } catch (_) {
+  } catch (error) {
+    const message = String(error instanceof Error ? error.message : error).toLowerCase();
+    if (message.includes("abort") || message.includes("timeout")) {
+      return json({ status: "pending", message: "Payment verification is taking longer than expected." }, 200);
+    }
     return json({ error: "Payment status is temporarily unavailable." }, 500);
   }
 });

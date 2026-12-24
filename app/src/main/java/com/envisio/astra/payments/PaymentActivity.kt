@@ -51,6 +51,8 @@ class PaymentActivity : ComponentActivity() {
     private var customAmount by mutableStateOf("")
     private var customCredits by mutableStateOf(0)
     private var customRate by mutableStateOf(1.5)
+    private var customSelected by mutableStateOf(false)
+    private var customPreviewLoading by mutableStateOf(false)
     private var pendingCredits by mutableStateOf(0)
     private var message by mutableStateOf("")
     private var loading by mutableStateOf(false)
@@ -93,10 +95,15 @@ class PaymentActivity : ComponentActivity() {
                                 val amount = customAmount.toDoubleOrNull()
                                 if (amount == null || amount < 10) {
                                     customCredits = 0
+                                    customPreviewLoading = false
                                 } else {
+                                    customSelected = true
+                                    customCredits = 0
+                                    customPreviewLoading = true
                                     delay(250)
                                     runCatching { withContext(Dispatchers.IO) { client.previewCustomCredits(amount) } }
                                         .onSuccess { preview -> if (preview.ok) { customCredits = preview.credits; customRate = preview.rate } }
+                                    customPreviewLoading = false
                                 }
                             }
                             Row {
@@ -106,30 +113,26 @@ class PaymentActivity : ComponentActivity() {
                             Text("Astra packages", color = TextPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             Text("Choose a study package. Every new account starts with 10 free credits.", color = TextSecondary)
                             Spacer(Modifier.height(16.dp))
-                            AstraPlans.all.drop(1).forEach { plan -> PlanCard(plan, plan == selectedPlan) { selectedPlan = plan } }
-                            Surface(Modifier.fillMaxWidth(), color = MatteSurface, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, AccentPurple)) {
+                            AstraPlans.all.drop(1).forEach { plan -> PlanCard(plan, !customSelected && plan == selectedPlan) { customSelected = false; selectedPlan = plan } }
+                            Surface(Modifier.fillMaxWidth().clickable { customSelected = true }, color = MatteSurface, shape = RoundedCornerShape(14.dp), border = BorderStroke(if (customSelected) 2.dp else 1.dp, AccentPurple)) {
                                 Column(Modifier.padding(16.dp)) {
-                                    Text("Pay a custom amount", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Pay a custom amount", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                        if (customSelected) Icon(Icons.Default.CheckCircle, "Custom amount selected", tint = AccentPurple)
+                                    }
                                     Text("Credits are calculated automatically at ${"%.2f".format(customRate)} credits per KES.", color = TextSecondary, fontSize = 13.sp)
                                     Spacer(Modifier.height(8.dp))
-                                    OutlinedTextField(customAmount, { customAmount = it }, label = { Text("Amount in KES", color = TextSecondary) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = fieldColors)
-                                    if (customCredits > 0) {
+                                    OutlinedTextField(customAmount, { customSelected = true; customAmount = it }, label = { Text("Amount in KES", color = TextSecondary) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), colors = fieldColors)
+                                    if (customPreviewLoading) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = AccentPurple)
+                                            Spacer(Modifier.width(8.dp))
+                                            Text("Calculating credits…", color = TextSecondary, fontSize = 13.sp)
+                                        }
+                                    } else if (customCredits > 0) {
                                         Spacer(Modifier.height(6.dp))
                                         Text("KES ${customAmount.toDoubleOrNull()?.toInt() ?: 0} = $customCredits study credits", color = AccentPurple, fontWeight = FontWeight.SemiBold)
-                                        Spacer(Modifier.height(8.dp))
-                                        OutlinedButton(onClick = {
-                                            val amount = customAmount.toDoubleOrNull() ?: return@OutlinedButton
-                                            val normalizedPhone = normalizeKenyanPhone(phone)
-                                            if (firstName.isBlank() || lastName.isBlank() || normalizedPhone == null || amount < 10) message = "Enter your names, a valid phone number, and at least KES 10."
-                                            else {
-                                                phone = normalizedPhone; pendingCredits = customCredits; loading = true; message = ""
-                                                lifecycleScope.launch {
-                                                    val result = runCatching { withContext(Dispatchers.IO) { client.requestMpesaPrompt(PaymentRequest(email, normalizedPhone, amount, firstName.trim(), lastName.trim(), "custom")) } }
-                                                    loading = false
-                                                    result.fold({ response -> if (response.ok) { message = response.display_text ?: "Prompt sent. Approve it on your phone."; response.reference?.let { monitorPayment(client, it) } } else message = response.message ?: "Payment could not be started." }, { message = "Payment could not be started. Please try again." })
-                                                }
-                                            }
-                                        }, enabled = !loading, modifier = Modifier.fillMaxWidth()) { Text("Pay custom amount") }
                                     }
                                 }
                             }
@@ -145,28 +148,37 @@ class PaymentActivity : ComponentActivity() {
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(phone, { phone = it }, label = { Text("M-Pesa phone (+254...)", color = TextSecondary) }, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), colors = fieldColors)
                             Spacer(Modifier.height(14.dp))
+                            val activeAmount = if (customSelected) customAmount.toDoubleOrNull() else selectedPlan.priceKes.toDouble()
+                            val activeCredits = if (customSelected) customCredits else selectedPlan.credits
+                            val activePlanCode = if (customSelected) "custom" else selectedPlan.code
+                            val customReady = !customSelected || (activeAmount != null && activeAmount >= 10 && customCredits > 0 && !customPreviewLoading)
                             Button(onClick = {
                                 val normalizedPhone = normalizeKenyanPhone(phone)
-                                if (firstName.isBlank() || lastName.isBlank() || normalizedPhone == null) message = "Enter a valid Kenyan phone number, for example +254701845891."
+                                if (activeAmount == null || activeAmount < 10) message = "Enter a custom amount of at least KES 10."
+                                else if (firstName.isBlank() || lastName.isBlank() || normalizedPhone == null) message = "Enter a valid Kenyan phone number, for example +254701845891."
                                 else {
                                     phone = normalizedPhone
                                     loading = true; message = ""
-                                    pendingCredits = selectedPlan.credits
+                                    pendingCredits = activeCredits
                                     lifecycleScope.launch {
-                                        val result = runCatching { withContext(Dispatchers.IO) { client.requestMpesaPrompt(PaymentRequest(email, normalizedPhone, selectedPlan.priceKes.toDouble(), firstName.trim(), lastName.trim(), selectedPlan.code)) } }
+                                        val result = runCatching { withContext(Dispatchers.IO) { client.requestMpesaPrompt(PaymentRequest(email, normalizedPhone, activeAmount, firstName.trim(), lastName.trim(), activePlanCode)) } }
                                         loading = false
                                         result.fold({ response ->
                                             if (response.ok) {
                                                 message = response.display_text ?: "Prompt sent. Approve it on your phone."
                                                 response.reference?.let { reference -> monitorPayment(client, reference) }
                                             } else {
-                                                message = response.message ?: "Payment could not be started."
+                                                message = paymentErrorMessage(response.message, response.code)
                                             }
-                                        }, { message = "Payment could not be started. Please try again." })
+                                        }, { error -> message = paymentErrorMessage(error) })
                                     }
                                 }
-                            }, enabled = !loading, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text("Pay KES ${selectedPlan.priceKes} and get ${selectedPlan.credits} credits")
+                            }, enabled = !loading && customReady, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                else if (customSelected && customPreviewLoading) Text("Calculating credits…")
+                                else if (customSelected && customCredits > 0) Text("Pay KES ${activeAmount?.toInt()} and get $activeCredits credits")
+                                else if (customSelected) Text("Enter a valid custom amount")
+                                else Text("Pay KES ${selectedPlan.priceKes} and get ${selectedPlan.credits} credits")
                             }
                             if (message.isNotBlank()) { Spacer(Modifier.height(12.dp)); Text(message, color = TextSecondary) }
                             Spacer(Modifier.height(22.dp))
@@ -192,7 +204,10 @@ class PaymentActivity : ComponentActivity() {
 
     private fun monitorPayment(client: PaystackPaymentClient, reference: String) {
         lifecycleScope.launch {
-            repeat(12) {
+            // Paystack's M-Pesa prompt can remain pending for up to 180
+            // seconds. Verify repeatedly during that window rather than
+            // making the user start a second charge.
+            repeat(36) {
                 delay(5_000)
                 val status = runCatching { withContext(Dispatchers.IO) { client.paymentStatus(reference) } }.getOrNull()
                     ?: return@repeat
@@ -209,9 +224,30 @@ class PaymentActivity : ComponentActivity() {
                     else -> message = "Payment pending. Approve the prompt on your phone..."
                 }
             }
-            message = "Payment is still pending. You can refresh your access shortly."
+            message = "Payment is still pending. Check your phone and refresh payment status shortly. Do not start another payment yet."
         }
     }
+
+    private fun paymentErrorMessage(raw: String?, code: String? = null): String {
+        val value = raw.orEmpty()
+        val normalized = value.lowercase()
+        return when {
+            code == "email_mismatch" || code == "auth_required" ->
+                "Your Astra session has expired. Return to Astra, sign in again, and retry the payment."
+            code == "invalid_plan" ->
+                "This package is no longer available. Refresh the packages and choose another one."
+            code == "paystack_rejected" ->
+                "Paystack could not start the M-Pesa prompt. Confirm the phone and amount, then try again."
+            "ds timeout" in normalized || ("timeout" in normalized && "phone" in normalized) ->
+                "M-Pesa could not reach that phone. Confirm it is a Safaricom M-Pesa number with signal, then request a new prompt."
+            "timeout" in normalized || "timed out" in normalized || "unable to resolve" in normalized || "failed to connect" in normalized ->
+                "The payment service took too long to respond. Check your phone first, then refresh before trying again."
+            value.isNotBlank() -> value
+            else -> "Payment could not be started. Please check your details and try again."
+        }
+    }
+
+    private fun paymentErrorMessage(error: Throwable): String = paymentErrorMessage(error.message)
 
     private fun loadPaymentHistory(client: PaystackPaymentClient) {
         if (historyLoading) return

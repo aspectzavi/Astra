@@ -110,7 +110,7 @@ fun AuthScreen(
                             value = phone,
                             onValueChange = { phone = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Phone number") },
+                            label = { Text("Phone number (+254...)") },
                             singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Phone),
                             enabled = !state.isLoading

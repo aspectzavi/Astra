@@ -97,21 +97,30 @@ Deno.serve(async (request) => {
       if (!can("view_dashboard")) return json({ error: "Dashboard access is not enabled for this team member." }, 403);
       const requestedUserId = new URL(request.url).searchParams.get("userId");
       if (requestedUserId) {
-        const [{ data: profile, error: profileError }, { data: subscriptions, error: subscriptionsError }, { data: ledger, error: ledgerError }, { data: usage, error: usageError }, { data: payments, error: paymentsError }, { data: referrals, error: referralsError }] = await Promise.all([
+        const [{ data: profile, error: profileError }, { data: subscriptions, error: subscriptionsError }, { data: ledger, error: ledgerError }, { data: usage, error: usageError }, { data: payments, error: paymentsError }, { data: referrals, error: referralsError }, { data: appEvents, error: appEventsError }] = await Promise.all([
           client.from("profiles").select("id,email,first_name,last_name,phone,email_verified_at,role,status,referral_code,created_at,updated_at").eq("id", requestedUserId).single(),
           client.from("subscriptions").select("provider,provider_reference,plan,status,current_period_end,created_at,updated_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }),
           client.from("credit_ledger").select("id,amount,reason,reference_id,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
           client.from("usage_events").select("id,event_type,credits_used,metadata,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
           client.from("payment_transactions").select("id,provider,provider_reference,plan_code,amount_kes,status,provider_message,created_at,updated_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }),
           client.from("referrals").select("id,referral_code,referrer_user_id,referred_user_id,referrer_credits,referred_credits,created_at").or(`referrer_user_id.eq.${requestedUserId},referred_user_id.eq.${requestedUserId}`).order("created_at", { ascending: false }),
+          client.from("app_events").select("id,event_name,category,status,duration_ms,error_code,app_version,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(200),
         ]);
-        const detailError = profileError || subscriptionsError || ledgerError || usageError || paymentsError || referralsError;
+        const detailError = profileError || subscriptionsError || ledgerError || usageError || paymentsError || referralsError || appEventsError;
         if (detailError) throw detailError;
         const [{ data: presence }, { data: calls }] = await Promise.all([
           client.from("user_presence").select("last_seen_at,app_version,platform,updated_at").eq("user_id", requestedUserId).maybeSingle(),
           client.from("ai_call_activity").select("id,event_type,model,status,started_at,completed_at,cost_usd").eq("user_id", requestedUserId).order("started_at", { ascending: false }).limit(100),
         ]);
-        return json({ profile, subscriptions: subscriptions ?? [], ledger: ledger ?? [], usage: usage ?? [], payments: payments ?? [], referrals: referrals ?? [], presence: presence ?? null, aiCalls: calls ?? [] });
+        const timeline = [
+          ...(appEvents ?? []).map((item) => ({ type: "Product", title: item.event_name, detail: [item.status, item.category, item.duration_ms ? `${item.duration_ms} ms` : null].filter(Boolean).join(" · "), created_at: item.created_at })),
+          ...(payments ?? []).map((item) => ({ type: "Payment", title: `${item.plan_code} · KES ${item.amount_kes ?? 0}`, detail: item.status, created_at: item.created_at })),
+          ...(ledger ?? []).map((item) => ({ type: "Credits", title: `${item.amount > 0 ? "+" : ""}${item.amount} credits`, detail: item.reason, created_at: item.created_at })),
+          ...(usage ?? []).map((item) => ({ type: "AI usage", title: item.event_type, detail: `${item.credits_used} credits`, created_at: item.created_at })),
+          ...(calls ?? []).map((item) => ({ type: "AI call", title: item.event_type, detail: `${item.status} · ${item.model || "unknown model"}`, created_at: item.started_at })),
+          ...(referrals ?? []).map((item) => ({ type: "Referral", title: item.referral_code, detail: `${item.referrer_credits ?? 0}/${item.referred_credits ?? 0} credits`, created_at: item.created_at })),
+        ].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 250);
+        return json({ profile, subscriptions: subscriptions ?? [], ledger: ledger ?? [], usage: usage ?? [], payments: payments ?? [], referrals: referrals ?? [], appEvents: appEvents ?? [], timeline, presence: presence ?? null, aiCalls: calls ?? [] });
       }
       const { data: settings, error: settingsError } = await client.from("system_settings").select("key,value,updated_at").order("key");
       if (settingsError) throw settingsError;
@@ -155,6 +164,13 @@ Deno.serve(async (request) => {
         .limit(20);
       if (usageError) throw usageError;
 
+      const { data: recentAppEvents, error: appEventsError } = await client
+        .from("app_events")
+        .select("id,user_id,event_name,category,status,app_version,platform,duration_ms,error_code,metadata,created_at")
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (appEventsError) throw appEventsError;
+
       const [{ data: presence, error: presenceError }, { data: activeCalls, error: activeCallsError }, { data: usageForRanking, error: rankingError }] = await Promise.all([
         client.from("user_presence").select("user_id,last_seen_at,app_version,platform").gte("last_seen_at", new Date(Date.now() - 2 * 60 * 1000).toISOString()).order("last_seen_at", { ascending: false }),
         client.from("ai_call_activity").select("id,user_id,event_type,model,started_at").eq("status", "active").gte("started_at", new Date(Date.now() - 10 * 60 * 1000).toISOString()).order("started_at", { ascending: false }),
@@ -183,6 +199,15 @@ Deno.serve(async (request) => {
         .slice(0, 10)
         .map(([userId, row]) => ({ userId, email: emailById.get(userId) ?? userId, ...row }));
 
+      const eventTotals = new Map<string, { count: number; failed: number; durationMs: number }>();
+      for (const item of recentAppEvents ?? []) {
+        const row = eventTotals.get(item.event_name) ?? { count: 0, failed: 0, durationMs: 0 };
+        row.count += 1;
+        if (item.status === "failed") row.failed += 1;
+        row.durationMs += Number(item.duration_ms ?? 0);
+        eventTotals.set(item.event_name, row);
+      }
+
       return json({
         stats: {
           totalUsers: totalUsers ?? 0,
@@ -199,9 +224,12 @@ Deno.serve(async (request) => {
           onlineUsers: presence?.length ?? 0,
           activeAiCalls: activeCalls?.length ?? 0,
           activeUsersToday: new Set((usageForRanking ?? []).filter((item) => item.created_at >= new Date(new Date().setHours(0, 0, 0, 0)).toISOString()).map((item) => item.user_id)).size,
+          trackedEvents100: recentAppEvents?.length ?? 0,
         },
         users: users ?? [],
         recentUsage: (recentUsage ?? []).map((item) => ({ ...item, profiles: { email: emailById.get(item.user_id) ?? null } })),
+        recentAppEvents: (recentAppEvents ?? []).map((item) => ({ ...item, profiles: { email: emailById.get(item.user_id) ?? null } })),
+        eventTotals: [...eventTotals.entries()].map(([eventName, values]) => ({ eventName, ...values })),
         transactions: transactions ?? [],
         plans: plans ?? [],
         planHistory: planHistory ?? [],

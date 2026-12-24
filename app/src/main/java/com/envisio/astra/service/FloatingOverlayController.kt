@@ -236,7 +236,16 @@ class FloatingOverlayController(
     }
 
     fun answerReady(answer: String, explanation: String?, modelUsed: String?, pageCount: Int) =
-        render(stateMachine.dispatch(OverlayEvent.AnswerReady(answer, explanation, modelUsed, pageCount)).renderedState)
+        render(stateMachine.dispatch(OverlayEvent.AnswerReady(answer, explanation, modelUsed, pageCount)).renderedState).also {
+            // The answer is taller than the processing card. Releasing a
+            // previously resized height keeps the follow-up composer visible.
+            resultOverlayParams?.let { params ->
+                params.height = WindowManager.LayoutParams.WRAP_CONTENT
+                resultOverlayView?.let { view ->
+                    runCatching { windowManager.updateViewLayout(view, params) }
+                }
+            }
+        }
 
     fun failed(message: String, retryable: Boolean, pageCount: Int = 0) =
         render(stateMachine.dispatch(OverlayEvent.Failed(message, retryable, pageCount)).renderedState)
@@ -259,7 +268,9 @@ class FloatingOverlayController(
             .toInt()
             .coerceAtMost(maximumPanelWidth)
         val panelWidth = savedPanelWidth ?: defaultPanelWidth
-        val panelHeight = savedPanelHeight ?: WindowManager.LayoutParams.WRAP_CONTENT
+        // Keep the panel content-driven. Reusing a height measured while the
+        // panel was processing could clip the answer and follow-up composer.
+        val panelHeight = WindowManager.LayoutParams.WRAP_CONTENT
         val params = WindowManager.LayoutParams(
             panelWidth,
             panelHeight,
@@ -267,8 +278,9 @@ class FloatingOverlayController(
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             else
                 @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            // This window must be focusable so the follow-up text field can
+            // receive input and open the keyboard after an answer is shown.
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {

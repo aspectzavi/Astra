@@ -1,6 +1,7 @@
 package com.envisio.astra.ai
 
 import com.envisio.astra.BuildConfig
+import com.envisio.astra.analytics.AppEventTracker
 import com.envisio.astra.auth.SupabaseClientProvider
 import com.envisio.astra.core.config.AppConfig
 import com.envisio.astra.core.logging.AppLogger
@@ -26,7 +27,8 @@ import kotlinx.coroutines.delay
 /** Managed Astra gateway client. Provider credentials never live in the APK. */
 class NvidiaAiClient(
     private val httpClient: HttpClient,
-    private val config: AppConfig
+    private val config: AppConfig,
+    private val eventTracker: AppEventTracker? = null
 ) {
     suspend fun generateAnswer(rawOcrText: String, sessionId: String? = null): AppResult<AiAnswer> =
         requestManaged(rawOcrText, "screen_question", sessionId)
@@ -48,10 +50,11 @@ class NvidiaAiClient(
         requestManaged("Study context:\n$studyContext\n\nStudent follow-up:\n$question", "tutor_session", sessionId)
 
     private suspend fun requestManaged(rawText: String, eventType: String, sessionId: String? = null): AppResult<AiAnswer> {
+        val startedAt = System.currentTimeMillis()
         if (!SupabaseClientProvider.isConfigured) {
             return AppResult.Error("Astra is not connected to its study service yet.", isRetryable = false)
         }
-        val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull()
+        val token = SupabaseClientProvider.accessTokenOrNull()
             ?: return AppResult.Error("Please sign in again to continue studying.", isRetryable = false)
         if (rawText.isBlank()) return AppResult.Error("There is no study content to analyze.", isRetryable = false)
 
@@ -82,29 +85,30 @@ class NvidiaAiClient(
                         val content = body.choices.firstOrNull()?.message?.content?.trim()
                         if (content.isNullOrEmpty()) return AppResult.Error("Astra returned an empty study answer.")
                         val parsed = parseAnswerContent(content)
+                        eventTracker?.track("ai_request", "ai", "success", sessionId, System.currentTimeMillis() - startedAt, metadata = mapOf("event_type" to eventType, "model" to (body.model ?: config.nvidiaModel)))
                         return AppResult.Success(AiAnswer(parsed.first, parsed.second, body.model ?: config.nvidiaModel, body.id))
                     }
-                    response.status.value == 402 -> return AppResult.Error(
+                    response.status.value == 402 -> { eventTracker?.track("ai_request", "ai", "failed", sessionId, System.currentTimeMillis() - startedAt, "insufficient_credits", mapOf("event_type" to eventType)); return AppResult.Error(
                         "Your Astra study credits are used up. Choose a package to continue.", isRetryable = false
-                    )
-                    response.status == HttpStatusCode.Unauthorized -> return AppResult.Error(
+                    ) }
+                    response.status == HttpStatusCode.Unauthorized -> { eventTracker?.track("ai_request", "ai", "failed", sessionId, System.currentTimeMillis() - startedAt, "unauthorized", mapOf("event_type" to eventType)); return AppResult.Error(
                         "Please sign in again to continue studying.", isRetryable = false
-                    )
+                    ) }
                     response.status.value in 500..599 && attempt < 3 -> {
                         delay(backoffMs)
                         backoffMs *= 2
                     }
-                    else -> return AppResult.Error(
+                    else -> { eventTracker?.track("ai_request", "ai", "failed", sessionId, System.currentTimeMillis() - startedAt, "http_${response.status.value}", mapOf("event_type" to eventType)); return AppResult.Error(
                         if (response.status.value in 500..599) "Astra is temporarily unavailable. Please try again."
                         else "Astra could not process that study request.",
                         isRetryable = response.status.value >= 500
-                    )
+                    ) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Managed AI request failed", e)
-                if (attempt == 3) return AppResult.Error("Astra could not connect right now.", e, true)
+                if (attempt == 3) { eventTracker?.track("ai_request", "ai", "failed", sessionId, System.currentTimeMillis() - startedAt, "network_error", mapOf("event_type" to eventType)); return AppResult.Error("Astra could not connect right now.", e, true) }
                 delay(backoffMs)
                 backoffMs *= 2
             }

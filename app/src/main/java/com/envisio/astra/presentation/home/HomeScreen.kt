@@ -120,7 +120,8 @@ fun HomeScreen(
     onOpenHistory: () -> Unit,
     onOpenBooks: () -> Unit,
     onOpenDictionary: () -> Unit,
-    onOpenAudioBooks: () -> Unit
+    onOpenAudioBooks: () -> Unit,
+    onOpenResearch: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var isLanguageMenuExpanded by remember { mutableStateOf(false) }
@@ -151,7 +152,8 @@ fun HomeScreen(
                     onOpenHistory = onOpenHistory,
                     onOpenBooks = onOpenBooks,
                     onOpenDictionary = onOpenDictionary,
-                    onOpenAudioBooks = onOpenAudioBooks
+                    onOpenAudioBooks = onOpenAudioBooks,
+                    onOpenResearch = onOpenResearch
                 )
             }
         ) {

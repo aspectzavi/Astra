@@ -70,6 +70,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.net.URL
 import android.graphics.BitmapFactory
+import android.widget.Toast
 
 class BooksActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("astra_books", MODE_PRIVATE) }
@@ -144,8 +145,14 @@ class BooksActivity : ComponentActivity() {
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Astra/${safeFileName(book.title)}.$extension")
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
-        val downloadId = getSystemService(DownloadManager::class.java).enqueue(request)
-        if (extension == "pdf") registerPdfCompletion(downloadId, book.title)
+        try {
+            val downloadId = getSystemService(DownloadManager::class.java).enqueue(request)
+            Toast.makeText(this, "Download started. Check Downloads/Astra", Toast.LENGTH_SHORT).show()
+            if (extension == "pdf") registerPdfCompletion(downloadId, book.title)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Unable to download this file. Opening the official page.", Toast.LENGTH_SHORT).show()
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(book.workUrl)))
+        }
     }
 
     private fun registerPdfCompletion(downloadId: Long, title: String) {
@@ -212,10 +219,11 @@ private fun BooksScreen(
     var message by remember { mutableStateOf("Loading new releases…") }
     val scope = rememberCoroutineScope()
 
-    fun loadReleases() {
+    fun loadReleases(provider: BookProvider = selectedProvider) {
         scope.launch {
             isLoading = true
-            runCatching { loadNewReleases(selectedProvider) }.onSuccess {
+            message = "Loading ${provider.label}…"
+            runCatching { loadNewReleases(provider) }.onSuccess {
                 newBooks = it
                 if (catalogBooks.isEmpty()) catalogBooks = it
                 message = if (it.isEmpty()) "No new releases found." else "${it.size} new study books"
@@ -224,7 +232,7 @@ private fun BooksScreen(
         }
     }
 
-    fun search() {
+    fun search(provider: BookProvider = selectedProvider) {
         if (query.isBlank()) {
             selectedTab = BooksTab.NEW_RELEASES
             loadReleases()
@@ -234,7 +242,7 @@ private fun BooksScreen(
             isLoading = true
             selectedTab = BooksTab.CATALOG
             message = "Searching the remote catalog…"
-            runCatching { searchBooks(query, selectedProvider) }.onSuccess {
+            runCatching { searchBooks(query, provider) }.onSuccess {
                 catalogBooks = it
                 message = if (it.isEmpty()) "No books found. Try another search." else "${it.size} books found"
             }.onFailure { message = "The book catalog is unavailable right now. Try again later." }
@@ -275,7 +283,7 @@ private fun BooksScreen(
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                TabButton("Catalog", selectedTab == BooksTab.CATALOG, Modifier.weight(1f)) { selectedTab = BooksTab.CATALOG }
+                TabButton("Catalog", selectedTab == BooksTab.CATALOG, Modifier.weight(1f)) { selectedTab = BooksTab.CATALOG; if (catalogBooks.isEmpty()) search() }
                 TabButton("New releases", selectedTab == BooksTab.NEW_RELEASES, Modifier.weight(1f)) { selectedTab = BooksTab.NEW_RELEASES; if (newBooks.isEmpty()) loadReleases() }
                 TabButton("Favorites ${savedLibrary.size}", selectedTab == BooksTab.FAVORITES, Modifier.weight(1f)) { selectedTab = BooksTab.FAVORITES }
             }
@@ -285,8 +293,8 @@ private fun BooksScreen(
                     Button(
                         onClick = {
                             selectedProvider = provider
-                            if (selectedTab == BooksTab.NEW_RELEASES) loadReleases()
-                            if (selectedTab == BooksTab.CATALOG && query.isNotBlank()) search()
+                            if (selectedTab == BooksTab.NEW_RELEASES) loadReleases(provider)
+                            if (selectedTab == BooksTab.CATALOG) search(provider)
                         },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = if (selectedProvider == provider) AccentPurple else MatteSurface)

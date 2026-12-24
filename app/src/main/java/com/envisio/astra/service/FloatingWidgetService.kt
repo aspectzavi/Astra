@@ -25,6 +25,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 class FloatingWidgetService : Service() {
 
@@ -226,7 +227,9 @@ class FloatingWidgetService : Service() {
             try {
                 // Allow the result panel to disappear and the newly opened or
                 // scrolled app to finish drawing before taking the frame.
-                delay(300L)
+                // A short settling delay prevents the overlay from being
+                // captured without adding a noticeable wait before OCR.
+                delay(120L)
                 AppLogger.i(TAG, "Starting screen capture and analysis flow...")
                 val bitmap = captureProcessor.captureCurrentScreen()
 
@@ -423,16 +426,38 @@ class FloatingWidgetService : Service() {
         val collectedCount = quizSessionManager.session.pages.size
         overlayController.beginAnswer(collectedCount)
         activeProcessingJob = serviceScope.launch {
-            when (val result = answerScreenTextUseCase.answerQuiz(quizSessionManager.session.pages, quizSessionManager.session.id)) {
-                is AppResult.Success -> {
-                    lastAiAnswer = result.data.answer
-                    overlayController.answerReady(result.data.answer, result.data.explanation, result.data.modelUsed, collectedCount)
-                    // Sending completes this collection. The next Scan starts
-                    // a new session and cannot reuse these pages.
-                    quizSessionManager.clear()
-                    overlayController.updateCaptureStatus(quizSessionManager.session.mode, 0)
+            try {
+                val result = withTimeout(AI_REQUEST_TIMEOUT_MS) {
+                    answerScreenTextUseCase.answerQuiz(
+                        quizSessionManager.session.pages,
+                        quizSessionManager.session.id
+                    )
                 }
-                is AppResult.Error -> overlayController.failed(result.message, result.isRetryable, collectedCount)
+                when (result) {
+                    is AppResult.Success -> {
+                        lastAiAnswer = result.data.answer
+                        overlayController.answerReady(
+                            result.data.answer,
+                            result.data.explanation,
+                            result.data.modelUsed,
+                            collectedCount
+                        )
+                        // Sending completes this collection. The next Scan starts
+                        // a new session and cannot reuse these pages.
+                        quizSessionManager.clear()
+                        overlayController.updateCaptureStatus(quizSessionManager.session.mode, 0)
+                    }
+                    is AppResult.Error -> overlayController.failed(result.message, result.isRetryable, collectedCount)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Error answering collected quiz", e)
+                overlayController.failed(
+                    "Astra could not finish this study answer. Please try again.",
+                    retryable = true,
+                    pageCount = collectedCount
+                )
             }
         }
     }
@@ -448,12 +473,35 @@ class FloatingWidgetService : Service() {
             }
         }
         activeProcessingJob = serviceScope.launch {
-            when (val result = answerScreenTextUseCase.answerFollowUp(question, context, quizSessionManager.session.id)) {
-                is AppResult.Success -> {
-                    lastAiAnswer = result.data.answer
-                    overlayController.answerReady(result.data.answer, result.data.explanation, result.data.modelUsed, quizSessionManager.session.pages.size.coerceAtLeast(1))
+            try {
+                val result = withTimeout(AI_REQUEST_TIMEOUT_MS) {
+                    answerScreenTextUseCase.answerFollowUp(
+                        question,
+                        context,
+                        quizSessionManager.session.id
+                    )
                 }
-                is AppResult.Error -> overlayController.failed(result.message, result.isRetryable, quizSessionManager.session.pages.size)
+                when (result) {
+                    is AppResult.Success -> {
+                        lastAiAnswer = result.data.answer
+                        overlayController.answerReady(
+                            result.data.answer,
+                            result.data.explanation,
+                            result.data.modelUsed,
+                            quizSessionManager.session.pages.size.coerceAtLeast(1)
+                        )
+                    }
+                    is AppResult.Error -> overlayController.failed(result.message, result.isRetryable, quizSessionManager.session.pages.size)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "Error answering floating assistant follow-up", e)
+                overlayController.failed(
+                    "Astra could not finish the follow-up. Please try again.",
+                    retryable = true,
+                    pageCount = quizSessionManager.session.pages.size
+                )
             }
         }
     }
@@ -507,6 +555,7 @@ class FloatingWidgetService : Service() {
         const val EXTRA_RESULT_DATA = "extra_result_data"
         const val EXTRA_CAPTURE_AFTER_START = "extra_capture_after_start"
         private const val MAX_AUTOMATIC_PAGES = 20
+        private const val AI_REQUEST_TIMEOUT_MS = 120_000L
 
         fun startService(
             context: Context,

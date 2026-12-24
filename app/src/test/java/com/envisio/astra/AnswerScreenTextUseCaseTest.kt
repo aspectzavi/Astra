@@ -57,7 +57,7 @@ class AnswerScreenTextUseCaseTest {
         var callCount = 0
         var nextResult: AppResult<AiAnswer> = AppResult.Success(AiAnswer("Default"))
 
-        override suspend fun answerScreenText(rawOcrText: String): AppResult<AiAnswer> {
+        override suspend fun answerScreenText(rawOcrText: String, sessionId: String?): AppResult<AiAnswer> {
             callCount++
             return nextResult
         }

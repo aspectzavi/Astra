@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
@@ -70,6 +71,8 @@
         <activity android:name=".books.ReaderActivity" android:exported="false" android:label="Astra reader" />
         <activity android:name=".dictionary.DictionaryActivity" android:exported="false" android:label="Dictionary" />
         <activity android:name=".audiobooks.AudioBooksActivity" android:exported="false" android:label="Audio library" />
+        <activity android:name=".research.ResearchActivity" android:exported="false" android:label="Research and quizzes" />
+        <activity android:name=".research.WikipediaActivity" android:exported="false" android:label="Wikipedia reference" />
 
         <activity
             android:name=".ProjectionPermissionActivity"
@@ -86,6 +89,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Persistent floating screen assistant overlay" />
         </service>
+
+        <service
+            android:name=".audiobooks.AudioPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".service.QuizAccessibilityService"

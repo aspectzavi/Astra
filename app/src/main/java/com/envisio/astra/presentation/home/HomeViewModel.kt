@@ -26,6 +26,8 @@ import com.envisio.astra.domain.model.QuizFormat
 import com.envisio.astra.pdf.PdfDocumentProcessor
 import com.envisio.astra.pdf.StudyImageProcessor
 import com.envisio.astra.billing.AccessClient
+import com.envisio.astra.study.StudyRepository
+import com.envisio.astra.analytics.AppEventTracker
 
 class HomeViewModel(
     private val appConfig: AppConfig,
@@ -33,7 +35,9 @@ class HomeViewModel(
     private val nvidiaAiClient: NvidiaAiClient,
     private val pdfProcessor: PdfDocumentProcessor,
     private val imageProcessor: StudyImageProcessor,
-    private val accessClient: AccessClient
+    private val accessClient: AccessClient,
+    private val studyRepository: StudyRepository,
+    private val eventTracker: AppEventTracker? = null
 ) : ViewModel() {
 
     private var pdfText: String = ""
@@ -41,6 +45,24 @@ class HomeViewModel(
 
     private val _uiState = MutableStateFlow(HomeUiState(notes = appConfig.studyNotes))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val workspace = studyRepository.loadWorkspace()
+            pdfText = workspace.pdfs.joinToString("\n\n") { it.content }
+            photoText = workspace.latestPhoto?.content.orEmpty()
+            _uiState.update {
+                it.copy(
+                    notes = workspace.notes,
+                    pdfName = workspace.pdfs.firstOrNull()?.name,
+                    pdfNames = workspace.pdfs.map { document -> document.name },
+                    pdfPageCount = workspace.pdfs.sumOf { document -> document.pageCount },
+                    pdfStatus = if (workspace.pdfs.isEmpty()) null else "${workspace.pdfs.size} PDF(s) ready",
+                    photoStatus = if (photoText.isBlank()) null else "Study photo ready"
+                )
+            }
+        }
+    }
 
     fun refreshPermissions(context: Context) {
         val overlayGranted = Settings.canDrawOverlays(context)
@@ -126,6 +148,7 @@ class HomeViewModel(
         // Start the persistent overlay immediately. Screen-capture consent is
         // requested later, only when the floating button is first tapped.
         FloatingWidgetService.startService(context)
+        viewModelScope.launch { eventTracker?.track("assistant_started", "study") }
         _uiState.update { it.copy(isServiceRunning = true, errorMessage = null) }
         reconcileServiceState(context)
     }
@@ -143,6 +166,7 @@ class HomeViewModel(
         FloatingWidgetService.stopService(context)
         context.stopService(Intent(context, FloatingWidgetService::class.java))
         projectionController.clearAuthorizationData()
+        viewModelScope.launch { eventTracker?.track("assistant_stopped", "study") }
         _uiState.update { it.copy(isServiceRunning = false, isScreenCaptureAuthorized = false) }
         reconcileServiceState(context)
     }
@@ -163,11 +187,20 @@ class HomeViewModel(
     }
 
     fun importPdfs(uris: List<Uri>) {
+        val startedAt = System.currentTimeMillis()
         viewModelScope.launch {
             _uiState.update { it.copy(isPdfProcessing = true, pdfStatus = "Reading ${uris.size} PDF(s)…", errorMessage = null) }
             try {
                 val documents = uris.map { pdfProcessor.extract(it) }
                 pdfText = (pdfText + "\n\n" + documents.joinToString("\n\n") { it.text }).trim()
+                documents.forEach { document ->
+                    studyRepository.saveDocument(
+                        kind = StudyRepository.KIND_PDF,
+                        name = document.name,
+                        content = document.text,
+                        pageCount = document.pageCount
+                    )
+                }
                 val names = _uiState.value.pdfNames + documents.map { it.name }
                 _uiState.update {
                     it.copy(
@@ -180,7 +213,9 @@ class HomeViewModel(
                         practiceQuiz = null
                     )
                 }
+                eventTracker?.track("pdf_import", "study", "success", durationMs = System.currentTimeMillis() - startedAt, metadata = mapOf("document_count" to documents.size.toString(), "page_count" to documents.sumOf { it.pageCount }.toString()))
             } catch (e: Exception) {
+                eventTracker?.track("pdf_import", "study", "failed", durationMs = System.currentTimeMillis() - startedAt, errorCode = "processing_error")
                 _uiState.update { it.copy(isPdfProcessing = false, pdfStatus = null, errorMessage = "Could not read this PDF. Please try another file.") }
             }
         }
@@ -189,12 +224,20 @@ class HomeViewModel(
     fun importPdf(uri: Uri) = importPdfs(listOf(uri))
 
     fun processStudyPhoto(bitmap: Bitmap) {
+        val startedAt = System.currentTimeMillis()
         viewModelScope.launch {
             _uiState.update { it.copy(isPhotoProcessing = true, photoStatus = "Reading study photo…", errorMessage = null) }
             try {
                 photoText = imageProcessor.extract(bitmap)
+                studyRepository.saveDocument(
+                    kind = StudyRepository.KIND_PHOTO,
+                    name = "Study photo ${System.currentTimeMillis()}",
+                    content = photoText
+                )
                 _uiState.update { it.copy(isPhotoProcessing = false, photoStatus = if (photoText.isBlank()) "No readable text found." else "Study photo ready") }
+                eventTracker?.track("photo_ocr", "study", if (photoText.isBlank()) "failed" else "success", durationMs = System.currentTimeMillis() - startedAt)
             } catch (_: Exception) {
+                eventTracker?.track("photo_ocr", "study", "failed", durationMs = System.currentTimeMillis() - startedAt, errorCode = "processing_error")
                 _uiState.update { it.copy(isPhotoProcessing = false, errorMessage = "Could not read the study photo.") }
             } finally { bitmap.recycle() }
         }
@@ -209,7 +252,10 @@ class HomeViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isPhotoProcessing = true, photoStatus = "Astra is analyzing the photo…") }
             when (val result = nvidiaAiClient.generateAnswer("Answer this question about the photographed study notes: ${question.ifBlank { "Explain the key points." }}\n\nNotes:\n$photoText")) {
-                is AppResult.Success -> _uiState.update { it.copy(isPhotoProcessing = false, photoStatus = "Study photo ready", photoAnswer = result.data.answer) }
+                is AppResult.Success -> {
+                    studyRepository.saveConversationMessage("photo-${System.currentTimeMillis()}", "photo", "assistant", result.data.answer)
+                    _uiState.update { it.copy(isPhotoProcessing = false, photoStatus = "Study photo ready", photoAnswer = result.data.answer) }
+                }
                 is AppResult.Error -> _uiState.update { it.copy(isPhotoProcessing = false, errorMessage = "Astra could not process the study photo right now.") }
             }
         }
@@ -221,12 +267,16 @@ class HomeViewModel(
 
     fun updateNotes(notes: String) {
         appConfig.studyNotes = notes
+        viewModelScope.launch { studyRepository.saveNotes(notes) }
         _uiState.update { it.copy(notes = notes) }
     }
 
     fun selectQuizFormat(format: QuizFormat) = _uiState.update { it.copy(quizFormat = format) }
 
     fun generatePracticeQuiz() = runStudyPrompt("Create 8 ${_uiState.value.quizFormat.instruction} from the study material. Include answers and brief explanations. Label every item clearly.") { quiz ->
+        viewModelScope.launch {
+            studyRepository.saveQuiz("quiz-${System.currentTimeMillis()}", "Practice quiz", _uiState.value.quizFormat.name, quiz)
+        }
         _uiState.update { it.copy(practiceQuiz = quiz) }
     }
 
@@ -242,7 +292,13 @@ class HomeViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isPdfProcessing = true, pdfStatus = "Astra is working…") }
             when (val result = nvidiaAiClient.generateAnswer("$instruction\n\nPDF text:\n$pdfText")) {
-                is AppResult.Success -> { onSuccess(result.data.answer); _uiState.update { it.copy(isPdfProcessing = false, pdfStatus = "PDF ready") } }
+                is AppResult.Success -> {
+                    val sessionId = "pdf-${System.currentTimeMillis()}"
+                    studyRepository.saveConversationMessage(sessionId, "pdf", "user", instruction)
+                    studyRepository.saveConversationMessage(sessionId, "pdf", "assistant", result.data.answer)
+                    onSuccess(result.data.answer)
+                    _uiState.update { it.copy(isPdfProcessing = false, pdfStatus = "PDF ready") }
+                }
                 is AppResult.Error -> _uiState.update { it.copy(isPdfProcessing = false, errorMessage = "Astra could not process the PDF right now.") }
             }
         }
@@ -254,7 +310,13 @@ class HomeViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isPdfProcessing = true, pdfStatus = "Astra is tutoring…", isTutorWorking = true) }
             when (val result = nvidiaAiClient.generateAnswer("$instruction\n\nStudy material:\n$source")) {
-                is AppResult.Success -> { onSuccess(result.data.answer); _uiState.update { it.copy(isPdfProcessing = false, isTutorWorking = false, pdfStatus = "Study material ready") } }
+                is AppResult.Success -> {
+                    val sessionId = "study-${System.currentTimeMillis()}"
+                    studyRepository.saveConversationMessage(sessionId, "study", "user", instruction)
+                    studyRepository.saveConversationMessage(sessionId, "study", "assistant", result.data.answer)
+                    onSuccess(result.data.answer)
+                    _uiState.update { it.copy(isPdfProcessing = false, isTutorWorking = false, pdfStatus = "Study material ready") }
+                }
                 is AppResult.Error -> _uiState.update { it.copy(isPdfProcessing = false, isTutorWorking = false, errorMessage = "Astra could not process the study material right now.") }
             }
         }
@@ -284,11 +346,13 @@ class HomeViewModel(
         private val nvidiaAiClient: NvidiaAiClient,
         private val pdfProcessor: PdfDocumentProcessor,
         private val imageProcessor: StudyImageProcessor,
-        private val accessClient: AccessClient
+        private val accessClient: AccessClient,
+        private val studyRepository: StudyRepository,
+        private val eventTracker: AppEventTracker? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return HomeViewModel(appConfig, projectionController, nvidiaAiClient, pdfProcessor, imageProcessor, accessClient) as T
+            return HomeViewModel(appConfig, projectionController, nvidiaAiClient, pdfProcessor, imageProcessor, accessClient, studyRepository, eventTracker) as T
         }
     }
 }

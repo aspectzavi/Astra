@@ -151,13 +151,16 @@ class TextRecognitionProcessor {
 
     private fun preprocessBitmap(source: Bitmap): Bitmap {
         val maxDimension = maxOf(source.width, source.height)
+        // Screen captures already have high pixel density. Upscaling them to
+        // 3200px made OCR noticeably slower while rarely improving results.
+        // Keep a modest boost for small captures and cap the working image.
         val scale = when {
-            maxDimension < 1600 -> 2f
-            maxDimension < 2400 -> 1.5f
+            maxDimension < 1200 -> 1.35f
+            maxDimension < 2000 -> 1.15f
             else -> 1f
         }
-        val width = (source.width * scale).toInt().coerceAtMost(3200)
-        val height = (source.height * scale).toInt().coerceAtMost(3200)
+        val width = (source.width * scale).toInt().coerceAtMost(2400)
+        val height = (source.height * scale).toInt().coerceAtMost(2400)
         val prepared = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(prepared)
         val matrix = ColorMatrix().apply {

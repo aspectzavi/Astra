@@ -14,6 +14,10 @@ class AuthViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         AuthUiState(
+            isAuthenticated = repository.cachedVerifiedEmail() != null,
+            isEmailVerified = repository.cachedVerifiedEmail() != null,
+            email = repository.cachedVerifiedEmail().orEmpty(),
+            infoMessage = repository.cachedVerifiedEmail()?.let { "Offline mode: your saved Astra workspace is available. Connect to the internet for AI and account updates." },
             errorMessage = if (SupabaseClientProvider.isConfigured) null
             else "Authentication is temporarily unavailable. Please try again later."
         )
@@ -45,13 +49,23 @@ class AuthViewModel(
                                 email = email,
                                 errorMessage = null
                             )
+                            repository.cacheVerifiedSession(email)
                         }
                         is SessionStatus.NotAuthenticated -> {
-                            _uiState.value = _uiState.value.copy(
-                                isLoading = false,
-                                isAuthenticated = false,
-                                isEmailVerified = false
-                            )
+                            if (repository.cachedVerifiedEmail() == null) {
+                                _uiState.value = _uiState.value.copy(
+                                    isLoading = false,
+                                    isAuthenticated = false,
+                                    isEmailVerified = false
+                                )
+                            } else {
+                                _uiState.value = _uiState.value.copy(
+                                    isLoading = false,
+                                    isAuthenticated = true,
+                                    isEmailVerified = true,
+                                    infoMessage = "Offline mode: connect to the internet for AI and account updates."
+                                )
+                            }
                         }
                         SessionStatus.Initializing -> {
                             _uiState.updateLoading(true)
@@ -132,12 +146,18 @@ class AuthViewModel(
         if (password.length < 8) throw IllegalArgumentException("Choose a password with at least 8 characters.")
         repository.updatePassword(password)
         _uiState.value = _uiState.value.copy(
+            isAuthenticated = true,
+            isEmailVerified = true,
+            email = repository.currentUserEmail().orEmpty(),
             isPasswordUpdate = false,
             infoMessage = "Password updated. You are now signed in."
         )
     }
 
-    fun signOut() = execute(_uiState.value.email) { repository.signOut() }
+    fun signOut() = execute(_uiState.value.email) {
+        repository.signOut()
+        _uiState.value = AuthUiState()
+    }
 
     fun clearMessages() {
         _uiState.value = _uiState.value.copy(errorMessage = null, infoMessage = null)
@@ -174,6 +194,8 @@ class AuthViewModel(
                 "Invalid email or password."
             message.contains("already") && message.contains("email") ->
                 "Unable to create the account with those details."
+            message.contains("kenyan phone") || message.contains("valid kenyan") ->
+                "Enter a valid Kenyan phone number, for example +254701845891."
             message.contains("rate") || message.contains("too many") ->
                 "Please wait a moment and try again."
             else -> "Authentication failed. Please check your details and try again."

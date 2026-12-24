@@ -10,6 +10,8 @@ import com.envisio.astra.history.HistoryActivity
 import com.envisio.astra.payments.PaymentActivity
 import com.envisio.astra.dictionary.DictionaryActivity
 import com.envisio.astra.audiobooks.AudioBooksActivity
+import com.envisio.astra.research.ResearchActivity
+import com.envisio.astra.research.WikipediaActivity
 
 /** Single route boundary for the app. Screens can be migrated to Compose
  * navigation later without changing every drawer/button callback. */
@@ -21,6 +23,8 @@ sealed interface AstraRoute {
     data object Books : AstraRoute
     data object Dictionary : AstraRoute
     data object AudioBooks : AstraRoute
+    data object Research : AstraRoute
+    data object Wikipedia : AstraRoute
     data class Payments(val email: String) : AstraRoute
 }
 
@@ -37,6 +41,8 @@ class AstraNavigator(private val context: Context) {
             AstraRoute.Books -> Intent(context, BooksActivity::class.java)
             AstraRoute.Dictionary -> Intent(context, DictionaryActivity::class.java)
             AstraRoute.AudioBooks -> Intent(context, AudioBooksActivity::class.java)
+            AstraRoute.Research -> Intent(context, ResearchActivity::class.java)
+            AstraRoute.Wikipedia -> Intent(context, WikipediaActivity::class.java)
             is AstraRoute.Payments -> Intent(context, PaymentActivity::class.java)
                 .putExtra(PaymentActivity.EXTRA_EMAIL, route.email)
         }

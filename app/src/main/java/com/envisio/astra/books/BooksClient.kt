@@ -94,7 +94,7 @@ class BooksClient(private val httpClient: HttpClient) {
             val identifier = item.identifier.orEmpty()
             OpenLibraryBook(
                 key = "archive-$identifier", title = item.title ?: "Untitled archive book",
-                authors = listOfNotNull(item.creator?.jsonPrimitive?.contentOrNull), firstPublishYear = item.year?.jsonPrimitive?.intOrNull,
+                authors = listOfNotNull(item.creator.jsonText()), firstPublishYear = item.year.jsonText().toIntOrNull(),
                 ebookAccess = "archive", provider = "Internet Archive",
                 readUrl = "https://archive.org/details/$identifier",
                 coverUrlOverride = "https://archive.org/services/img/$identifier"
@@ -152,3 +152,8 @@ private data class InternetArchiveBook(
     val creator: JsonElement? = null,
     val year: JsonElement? = null
 )
+
+private fun JsonElement?.jsonText(): String = this?.let { element ->
+    runCatching { element.jsonPrimitive.contentOrNull.orEmpty() }
+        .getOrElse { element.toString().trim('[', ']', '"').replace("\"", "") }
+}.orEmpty()

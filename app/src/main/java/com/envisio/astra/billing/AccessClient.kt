@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.envisio.astra.AssistantApplication
+import com.envisio.astra.analytics.AppEventTracker
 
 @Serializable
 data class AccessSnapshot(
@@ -28,10 +30,10 @@ data class AccessSnapshot(
     @SerialName("current_period_end") val currentPeriodEnd: String? = null
 )
 
-class AccessClient(private val httpClient: HttpClient) {
+class AccessClient(private val httpClient: HttpClient, private val eventTracker: AppEventTracker? = null) {
     suspend fun recordPresence() {
         if (!SupabaseClientProvider.isConfigured) return
-        val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull() ?: return
+        val token = SupabaseClientProvider.accessTokenOrNull() ?: return
         runCatching {
             httpClient.post("${BuildConfig.SUPABASE_URL}/rest/v1/rpc/record_user_presence") {
                 contentType(ContentType.Application.Json)
@@ -42,12 +44,13 @@ class AccessClient(private val httpClient: HttpClient) {
                     put("p_platform", "android")
                 })
             }
+            eventTracker?.track("app_session_seen", "lifecycle", metadata = mapOf("app_version" to BuildConfig.VERSION_NAME, "platform" to "android"))
         }
     }
 
     suspend fun snapshot(): AppResult<AccessSnapshot> {
         if (!SupabaseClientProvider.isConfigured) return AppResult.Error("Astra access is not configured.")
-        val token = SupabaseClientProvider.client.auth.currentAccessTokenOrNull()
+        val token = SupabaseClientProvider.accessTokenOrNull()
             ?: return AppResult.Error("Please sign in again.", isRetryable = false)
         return runCatching {
             val response = httpClient.post("${BuildConfig.SUPABASE_URL}/rest/v1/rpc/get_access_snapshot") {
@@ -57,7 +60,31 @@ class AccessClient(private val httpClient: HttpClient) {
                 setBody<JsonObject>(buildJsonObject {})
             }
             if (response.status.value !in 200..299) throw IllegalStateException("Access check failed")
-            AppResult.Success(response.body<AccessSnapshot>())
-        }.getOrElse { AppResult.Error("Could not refresh Astra access.", it, true) }
+            AppResult.Success(response.body<AccessSnapshot>().also(::cache))
+        }.getOrElse { cached()?.let { AppResult.Success(it) } ?: AppResult.Error("Could not refresh Astra access.", it, true) }
+    }
+
+    private fun cache(snapshot: AccessSnapshot) {
+        AssistantApplication.instance.getSharedPreferences("astra_access_cache", 0).edit()
+            .putBoolean("allowed", snapshot.allowed)
+            .putBoolean("verified", snapshot.verified)
+            .putString("status", snapshot.status)
+            .putString("plan", snapshot.plan)
+            .putInt("credits", snapshot.credits)
+            .putString("period_end", snapshot.currentPeriodEnd)
+            .apply()
+    }
+
+    private fun cached(): AccessSnapshot? {
+        val prefs = AssistantApplication.instance.getSharedPreferences("astra_access_cache", 0)
+        if (!prefs.contains("plan")) return null
+        return AccessSnapshot(
+            allowed = prefs.getBoolean("allowed", false),
+            verified = prefs.getBoolean("verified", false),
+            status = prefs.getString("status", "offline") ?: "offline",
+            plan = prefs.getString("plan", "free_trial") ?: "free_trial",
+            credits = prefs.getInt("credits", 0),
+            currentPeriodEnd = prefs.getString("period_end", null)
+        )
     }
 }

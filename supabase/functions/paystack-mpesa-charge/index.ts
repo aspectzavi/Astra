@@ -11,6 +11,12 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+// Keep a slow Paystack response from making the Edge Function hang forever.
+// The Android client treats a timeout as an unresolved payment and checks the
+// transaction status before allowing another attempt.
+const paystackFetch = (url: string, init: RequestInit = {}, timeoutMs = 30_000) =>
+  fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+
 const normalizePhone = (value: string) => {
   const digits = value.replace(/\D/g, "");
   if (digits.startsWith("254")) return `+${digits}`;
@@ -26,7 +32,7 @@ Deno.serve(async (request) => {
   try {
     const body = await request.json();
     const token = request.headers.get("Authorization")?.replace("Bearer ", "");
-    if (!token) return json({ ok: false, message: "Please sign in again." }, 401);
+    if (!token) return json({ ok: false, code: "auth_required", message: "Please sign in again." }, 401);
     const email = String(body.email ?? "").trim();
     const firstName = String(body.firstName ?? "").trim();
     const lastName = String(body.lastName ?? "").trim();
@@ -39,7 +45,8 @@ Deno.serve(async (request) => {
     const adminClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: userData, error: userError } = await adminClient.auth.getUser(token);
     if (userError || !userData.user || userData.user.email?.toLowerCase() !== email.toLowerCase()) {
-      return json({ ok: false, message: "Please sign in again." }, 401);
+      const code = userError ? "auth_required" : "email_mismatch";
+      return json({ ok: false, code, message: "Please sign in again." }, 401);
     }
     if (body.preview === true) {
       const { data: setting, error: settingError } = await adminClient.from("system_settings").select("value").eq("key", "custom_credits_per_kes").maybeSingle();
@@ -69,7 +76,7 @@ Deno.serve(async (request) => {
       if (!planError && packagePlan) plan = packagePlan;
     }
     if (!plan || !email || !firstName || !lastName || !/^\+254(?:7|1)\d{8}$/.test(phone)) {
-      return json({ ok: false, message: "Select a package and enter a valid Kenyan phone number." }, 400);
+      return json({ ok: false, code: !plan ? "invalid_plan" : "invalid_request", message: "Select a package and enter a valid Kenyan phone number." }, 400);
     }
 
     const authHeaders = { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" };
@@ -80,30 +87,6 @@ Deno.serve(async (request) => {
       phone,
       metadata: { source: "astra" },
     };
-
-    // Paystack creates customers from email-only charges. Create or update
-    // the customer first so the dashboard retains the name and phone.
-    const existingCustomerResponse = await fetch(
-      `https://api.paystack.co/customer/${encodeURIComponent(email)}`,
-      { headers: { Authorization: `Bearer ${secret}` } },
-    );
-    if (existingCustomerResponse.ok) {
-      const existingCustomer = await existingCustomerResponse.json();
-      const customerCode = existingCustomer.data?.customer_code;
-      if (customerCode) {
-        await fetch(`https://api.paystack.co/customer/${customerCode}`, {
-          method: "PUT",
-          headers: authHeaders,
-          body: JSON.stringify(customerPayload),
-        });
-      }
-    } else {
-      await fetch("https://api.paystack.co/customer", {
-        method: "POST",
-        headers: authHeaders,
-        body: JSON.stringify(customerPayload),
-      });
-    }
 
     // Paystack's Kenya M-PESA charge requires KES and the international
     // Kenyan number. Keep this payload explicit so local 07xx/01xx input can
@@ -130,15 +113,15 @@ Deno.serve(async (request) => {
         duration_days: plan.duration_days,
       },
     };
-    const paystackResponse = await fetch("https://api.paystack.co/charge", {
+    const paystackResponse = await paystackFetch("https://api.paystack.co/charge", {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
       body: JSON.stringify(chargePayload),
-    });
+    }, 45_000);
     const result = await paystackResponse.json();
     const reference = String(result.data?.reference ?? "");
     if (reference) {
-      await adminClient.from("payment_transactions").upsert({
+      const { error: transactionError } = await adminClient.from("payment_transactions").upsert({
         user_id: userData.user.id,
         provider: "paystack",
         provider_reference: reference,
@@ -148,15 +131,45 @@ Deno.serve(async (request) => {
         provider_message: String(result.message ?? ""),
         updated_at: new Date().toISOString(),
       }, { onConflict: "provider,provider_reference" });
+      if (transactionError) {
+        console.error("payment_transaction_insert_failed", transactionError.message);
+      }
     }
+    // Customer enrichment is deliberately after the charge. It must never
+    // prevent Paystack from creating the M-Pesa prompt.
+    if (result.status) {
+      try {
+        const existingCustomerResponse = await paystackFetch(
+          `https://api.paystack.co/customer/${encodeURIComponent(email)}`,
+          { headers: { Authorization: `Bearer ${secret}` } },
+          5_000,
+        );
+        const existingCustomer = existingCustomerResponse.ok ? await existingCustomerResponse.json() : null;
+        const customerCode = existingCustomer?.data?.customer_code;
+        await paystackFetch(customerCode ? `https://api.paystack.co/customer/${customerCode}` : "https://api.paystack.co/customer", {
+          method: customerCode ? "PUT" : "POST",
+          headers: authHeaders,
+          body: JSON.stringify(customerPayload),
+        }, 5_000);
+      } catch (_) {
+        console.warn("payment_customer_enrichment_failed");
+      }
+    }
+    const accepted = Boolean(paystackResponse.ok && result.status);
     return json({
-      ok: Boolean(result.status),
+      ok: accepted,
       status: result.data?.status ?? result.status,
       message: result.message,
       reference,
       display_text: result.data?.display_text,
+      code: accepted ? null : "paystack_rejected",
     }, paystackResponse.ok ? 200 : 502);
-  } catch (_) {
-    return json({ ok: false, message: "Payment could not be started." }, 400);
+  } catch (error) {
+    const message = String(error instanceof Error ? error.message : error).toLowerCase();
+    if (message.includes("abort") || message.includes("timeout")) {
+      return json({ ok: false, code: "gateway_timeout", message: "Payment gateway timed out. Check your phone and refresh payment status before trying again." }, 504);
+    }
+    console.error("payment_charge_failed", message.slice(0, 160));
+    return json({ ok: false, code: "charge_exception", message: "Payment could not be started." }, 400);
   }
 });

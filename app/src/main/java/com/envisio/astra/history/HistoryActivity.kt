@@ -105,6 +105,7 @@ class HistoryActivity : ComponentActivity() {
                             } else {
                                 TextButton(onClick = { selected = null; messages.clear() }) { Text("← All sessions", color = AccentPurple) }
                                 Text(selected?.title ?: "Study session", color = TextPrimary, style = MaterialTheme.typography.titleLarge)
+                                SessionStats(messages, pages)
                                 Spacer(Modifier.height(8.dp))
                                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                                     if (pages.isNotEmpty()) {
@@ -189,6 +190,29 @@ class HistoryActivity : ComponentActivity() {
                     Text(session.updatedAt.replace('T', ' ').take(16), color = TextSecondary, style = MaterialTheme.typography.labelSmall)
                 }
                 IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Delete session", tint = TextSecondary) }
+            }
+        }
+    }
+
+    @Composable
+    private fun SessionStats(messages: List<ConversationMessage>, pages: List<ScanPage>) {
+        val questions = messages.count { it.role.equals("user", true) }
+        val answers = messages.count { it.role.equals("assistant", true) }
+        val scannedCharacters = pages.sumOf { it.ocrText.length }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            StatChip("Pages", pages.size.toString())
+            StatChip("Questions", questions.toString())
+            StatChip("Answers", answers.toString())
+            StatChip("OCR", if (scannedCharacters > 999) "${scannedCharacters / 1000}k" else scannedCharacters.toString())
+        }
+    }
+
+    @Composable
+    private fun StatChip(label: String, value: String) {
+        Card(Modifier.width(78.dp), colors = CardDefaults.cardColors(containerColor = MatteSurfaceVariant), shape = RoundedCornerShape(10.dp)) {
+            Column(Modifier.padding(vertical = 8.dp, horizontal = 5.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                Text(value, color = AccentPurple, fontWeight = FontWeight.Bold)
+                Text(label, color = TextSecondary, style = MaterialTheme.typography.labelSmall)
             }
         }
     }

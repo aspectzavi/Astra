@@ -96,7 +96,8 @@ class MainActivity : ComponentActivity() {
             container.pdfDocumentProcessor,
             container.studyImageProcessor,
             container.accessClient,
-            container.studyRepository
+            container.studyRepository,
+            container.eventTracker
         )
         viewModel = ViewModelProvider(this, factory)[HomeViewModel::class.java]
         handleImportedBookIntent(intent)
@@ -151,6 +152,7 @@ class MainActivity : ComponentActivity() {
                     ,onOpenBooks = { navigator.open(AstraRoute.Books) }
                     ,onOpenDictionary = { navigator.open(AstraRoute.Dictionary) }
                     ,onOpenAudioBooks = { navigator.open(AstraRoute.AudioBooks) }
+                    ,onOpenResearch = { navigator.open(AstraRoute.Research) }
                 )
             } else {
                 AuthScreen(
