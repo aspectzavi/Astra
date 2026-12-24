@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.boolean
 import java.util.UUID
 import com.envisio.astra.AssistantApplication
 import com.envisio.astra.analytics.AppEventTracker
@@ -38,7 +40,7 @@ class AccessClient(private val httpClient: HttpClient, private val eventTracker:
         runCatching {
             val sessionKey = AssistantApplication.instance.getSharedPreferences("astra_support_session", 0)
                 .let { prefs -> prefs.getString("session_key", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("session_key", it).apply() } }
-            httpClient.post("${BuildConfig.SUPABASE_URL}/rest/v1/rpc/record_user_session") {
+            val sessionResponse = httpClient.post("${BuildConfig.SUPABASE_URL}/rest/v1/rpc/record_user_session") {
                 contentType(ContentType.Application.Json)
                 header("apikey", BuildConfig.SUPABASE_KEY)
                 header(HttpHeaders.Authorization, "Bearer $token")
@@ -47,6 +49,10 @@ class AccessClient(private val httpClient: HttpClient, private val eventTracker:
                     put("p_app_version", BuildConfig.VERSION_NAME)
                     put("p_platform", "android")
                 })
+            }
+            if (sessionResponse.body<JsonObject>()["revoked"]?.jsonPrimitive?.boolean == true) {
+                SupabaseClientProvider.client.auth.signOut()
+                return@runCatching
             }
             httpClient.post("${BuildConfig.SUPABASE_URL}/rest/v1/rpc/record_user_presence") {
                 contentType(ContentType.Application.Json)
