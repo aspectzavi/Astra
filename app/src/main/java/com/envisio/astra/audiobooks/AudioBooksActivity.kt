@@ -196,7 +196,14 @@ class AudioBooksActivity : ComponentActivity() {
             putExtra(AudioPlaybackService.EXTRA_QUEUE, AudioPlaybackService.queueJson(requests))
             putExtra(AudioPlaybackService.EXTRA_INDEX, selected)
         }
-        runCatching { ContextCompat.startForegroundService(this, serviceIntent) }
+        runCatching {
+            // The user is actively viewing this Activity, so startService is
+            // allowed and avoids OEM restrictions on starting a new FGS from
+            // a Compose click. The service promotes itself immediately.
+            startService(serviceIntent)
+        }.recoverCatching {
+            ContextCompat.startForegroundService(this, serviceIntent)
+        }
             .onFailure { playerState = playerState.copy(isLoading = false, error = "Astra could not start audio playback.") }
     }
 
