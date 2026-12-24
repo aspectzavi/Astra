@@ -102,7 +102,7 @@ Deno.serve(async (request) => {
           client.from("subscriptions").select("provider,provider_reference,plan,status,current_period_end,created_at,updated_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }),
           client.from("credit_ledger").select("id,amount,reason,reference_id,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
           client.from("usage_events").select("id,event_type,credits_used,metadata,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
-          client.from("payment_transactions").select("id,provider,provider_reference,plan_code,amount_kes,status,provider_message,created_at,updated_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }),
+          client.from("payment_transactions").select("id,provider,provider_reference,plan_code,amount_kes,status,provider_message,reconciliation_status,customer_email,customer_name,customer_phone,gateway_code,prompt_status,initiated_at,prompt_sent_at,resolved_at,credits_granted,access_granted_at,access_revoked_at,created_at,updated_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }),
           client.from("referrals").select("id,referral_code,referrer_user_id,referred_user_id,referrer_credits,referred_credits,created_at").or(`referrer_user_id.eq.${requestedUserId},referred_user_id.eq.${requestedUserId}`).order("created_at", { ascending: false }),
           client.from("app_events").select("id,event_name,category,status,duration_ms,error_code,app_version,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(200),
         ]);
@@ -133,7 +133,7 @@ Deno.serve(async (request) => {
         client.from("profiles").select("id", { count: "exact", head: true }).not("email_verified_at", "is", null),
         client.from("subscriptions").select("id", { count: "exact", head: true }).eq("status", "active"),
         client.from("usage_events").select("id", { count: "exact", head: true }),
-        client.from("payment_transactions").select("id,provider_reference,user_id,plan_code,amount_kes,status,provider_message,reconciliation_status,reconciliation_note,refund_requested_at,refunded_at,created_at,updated_at").order("created_at", { ascending: false }).limit(100),
+        client.from("payment_transactions").select("id,provider_reference,user_id,plan_code,amount_kes,status,provider_message,reconciliation_status,reconciliation_note,refund_requested_at,refunded_at,customer_name,customer_phone,gateway_code,prompt_status,initiated_at,prompt_sent_at,resolved_at,credits_granted,access_granted_at,access_revoked_at,created_at,updated_at").order("created_at", { ascending: false }).limit(1000),
         client.from("plans").select("code,name,description,credits,duration_days,price_kes,active").order("price_kes", { ascending: true }),
         client.from("admin_audit_log").select("id,admin_user_id,target_user_id,action,details,created_at").order("created_at", { ascending: false }).limit(100),
       ]);
@@ -219,6 +219,15 @@ Deno.serve(async (request) => {
           failedPayments: (transactions ?? []).filter((item) => ["failed", "cancelled"].includes(item.status)).length,
           revenueKes: (transactions ?? []).filter((item) => item.status === "success").reduce((sum, item) => sum + Number(item.amount_kes ?? 0), 0),
           paymentsNeedingReview: (transactions ?? []).filter((item) => ["unreviewed", "needs_review", "refund_requested"].includes(item.reconciliation_status ?? "unreviewed")).length,
+          paymentPromptSent: (transactions ?? []).filter((item) => item.prompt_status === "sent").length,
+          paymentPromptSuccess: (transactions ?? []).filter((item) => item.prompt_status === "success" || item.status === "success").length,
+          paymentPromptFailed: (transactions ?? []).filter((item) => ["failed", "cancelled", "rejected"].includes(item.prompt_status ?? "") || ["failed", "cancelled"].includes(item.status)).length,
+          paymentPromptPending: (transactions ?? []).filter((item) => item.status === "pending").length,
+          averagePaymentSeconds: (() => {
+            const resolved = (transactions ?? []).filter((item) => item.initiated_at && item.resolved_at);
+            return resolved.length ? Math.round(resolved.reduce((sum, item) => sum + (new Date(item.resolved_at).getTime() - new Date(item.initiated_at).getTime()) / 1000, 0) / resolved.length) : 0;
+          })(),
+          creditsGranted: (transactions ?? []).filter((item) => item.status === "success").reduce((sum, item) => sum + Number(item.credits_granted ?? 0), 0),
           aiCalls30d: aiUsage?.length ?? 0,
           aiCostUsd30d: (aiUsage ?? []).reduce((sum, item) => sum + Number(item.cost_usd ?? 0), 0),
           onlineUsers: presence?.length ?? 0,

@@ -30,6 +30,9 @@ Deno.serve(async (request) => {
       await client.from("payment_transactions").update({
         status: eventName === "charge.cancelled" ? "cancelled" : "failed",
         provider_message: String(data.gateway_response ?? data.message ?? eventName),
+        resolved_at: new Date().toISOString(),
+        prompt_status: eventName === "charge.cancelled" ? "cancelled" : "failed",
+        gateway_code: String(data.status ?? eventName),
         updated_at: new Date().toISOString(),
       }).eq("provider", "paystack").eq("provider_reference", reference);
       return json({ ok: true, recorded: true, status: "failed" });
@@ -65,6 +68,11 @@ Deno.serve(async (request) => {
       amount_kes: Number(plan.price_kes),
       status: "success",
       provider_message: String(data.gateway_response ?? "Payment successful"),
+      resolved_at: new Date().toISOString(),
+      prompt_status: "success",
+      gateway_code: String(data.status ?? "success"),
+      credits_granted: Number(plan.credits),
+      access_granted_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }, { onConflict: "provider,provider_reference" });
     const { data: existing } = await client.from("subscriptions").select("id").eq("provider", "paystack").eq("provider_reference", reference).maybeSingle();

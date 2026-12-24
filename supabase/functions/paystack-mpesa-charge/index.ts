@@ -129,6 +129,13 @@ Deno.serve(async (request) => {
         amount_kes: plan.price_kes,
         status: result.status ? "pending" : "failed",
         provider_message: String(result.message ?? ""),
+        initiated_at: new Date().toISOString(),
+        prompt_sent_at: result.status ? new Date().toISOString() : null,
+        customer_email: email,
+        customer_name: `${firstName} ${lastName}`.trim(),
+        customer_phone: phone,
+        gateway_code: String(result.data?.status ?? (result.status ? "prompt_created" : "paystack_rejected")),
+        prompt_status: result.status ? "sent" : "rejected",
         updated_at: new Date().toISOString(),
       }, { onConflict: "provider,provider_reference" });
       if (transactionError) {
