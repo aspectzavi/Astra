@@ -17,6 +17,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.UUID
 import com.envisio.astra.AssistantApplication
 import com.envisio.astra.analytics.AppEventTracker
 
@@ -35,6 +36,18 @@ class AccessClient(private val httpClient: HttpClient, private val eventTracker:
         if (!SupabaseClientProvider.isConfigured) return
         val token = SupabaseClientProvider.accessTokenOrNull() ?: return
         runCatching {
+            val sessionKey = AssistantApplication.instance.getSharedPreferences("astra_support_session", 0)
+                .let { prefs -> prefs.getString("session_key", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("session_key", it).apply() } }
+            httpClient.post("${BuildConfig.SUPABASE_URL}/rest/v1/rpc/record_user_session") {
+                contentType(ContentType.Application.Json)
+                header("apikey", BuildConfig.SUPABASE_KEY)
+                header(HttpHeaders.Authorization, "Bearer $token")
+                setBody<JsonObject>(buildJsonObject {
+                    put("p_session_key", sessionKey)
+                    put("p_app_version", BuildConfig.VERSION_NAME)
+                    put("p_platform", "android")
+                })
+            }
             httpClient.post("${BuildConfig.SUPABASE_URL}/rest/v1/rpc/record_user_presence") {
                 contentType(ContentType.Application.Json)
                 header("apikey", BuildConfig.SUPABASE_KEY)

@@ -172,6 +172,8 @@ async function openUserDrawer(userId) {
     if (drawerActions.length > 1) {
       for (let index = 0; index < 4; index += 1) $("drawer-content").firstElementChild?.remove();
     }
+    const tags = Array.isArray(profile.support_tags) ? profile.support_tags.join(", ") : "";
+    $("drawer-content").insertAdjacentHTML("beforeend", `<h3>Support controls</h3><div class="detail-grid support-form"><label>First name<input id="support-first-name" value="${escapeHtml(profile.first_name || "")}"></label><label>Last name<input id="support-last-name" value="${escapeHtml(profile.last_name || "")}"></label><label>Phone<input id="support-phone" value="${escapeHtml(profile.phone || "")}"></label><label>Tags<input id="support-tags" value="${escapeHtml(tags)}" placeholder="VIP, student, payment_issue"></label></div><div class="row-actions"><button data-drawer-action="edit_profile" data-user="${escapeHtml(profile.id)}">Save profile</button><button data-drawer-action="set_support_tags" data-user="${escapeHtml(profile.id)}">Save tags</button><button data-drawer-action="verify_email" data-user="${escapeHtml(profile.id)}">Verify email</button><button data-drawer-action="resend_verification" data-user="${escapeHtml(profile.id)}">Resend verification</button><button data-drawer-action="force_password_reset" data-user="${escapeHtml(profile.id)}">Force password reset</button><button data-drawer-action="terminate_sessions" data-user="${escapeHtml(profile.id)}">Terminate sessions</button></div><div class="row-actions"><button data-drawer-action="add_support_note" data-user="${escapeHtml(profile.id)}">Add internal note</button><button data-drawer-action="set_ai_disabled" data-user="${escapeHtml(profile.id)}">Toggle AI access</button><button data-drawer-action="grant_support_credit" data-user="${escapeHtml(profile.id)}">Grant expiring credit</button><button data-drawer-action="request_merge" data-user="${escapeHtml(profile.id)}">Request merge</button><button data-drawer-action="request_impersonation" data-user="${escapeHtml(profile.id)}">Request support access</button><button data-drawer-action="anonymize_user" data-user="${escapeHtml(profile.id)}">Anonymize account</button><button data-export-user="${escapeHtml(profile.id)}">Export user data</button></div><p class="muted">AI disabled until: ${profile.ai_disabled_until ? formatDate(profile.ai_disabled_until) : "not disabled"}</p><h4>Active devices and sessions</h4><div class="table-wrap"><table><thead><tr><th>Device</th><th>Last seen</th><th>Status</th><th></th></tr></thead><tbody>${(data.sessions || []).map((session) => `<tr><td>${escapeHtml(session.platform)} · ${escapeHtml(session.app_version || "unknown")}</td><td>${formatDate(session.last_seen_at)}</td><td>${session.revoked_at ? "Revoked" : "Active"}</td><td>${session.revoked_at ? "" : `<button data-drawer-action="revoke_session" data-user="${escapeHtml(profile.id)}" data-session-id="${escapeHtml(session.id)}">Revoke</button>`}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">No device sessions recorded yet.</td></tr>'}</tbody></table></div><h4>Internal notes</h4><div class="support-notes">${(data.notes || []).map((note) => `<p><strong>${formatDate(note.created_at)}</strong> ${escapeHtml(note.body)}</p>`).join("") || '<p class="muted">No internal notes.</p>'}</div><h4>Support requests</h4><div class="support-notes">${(data.supportRequests || []).map((item) => `<p><strong>${escapeHtml(item.request_type)}</strong> · ${escapeHtml(item.status)} · ${escapeHtml(item.reason)}</p>`).join("") || '<p class="muted">No pending support requests.</p>'}</div>`);
   } catch (error) { $("drawer-error").textContent = error.message || "Unable to load account details."; }
 }
 
@@ -365,10 +367,24 @@ $("users-body").addEventListener("click", async (event) => {
 });
 $("drawer-content").addEventListener("click", async (event) => {
   const button = event.target.closest("[data-drawer-action]"); if (!button) return;
-  const reason = window.prompt("Reason for " + button.dataset.drawerAction.replaceAll("_", " ") + ":"); if (!reason?.trim()) return;
+  const action = button.dataset.drawerAction;
+  let reason = window.prompt("Reason for " + action.replaceAll("_", " ") + ":"); if (!reason?.trim()) return;
   if (!window.confirm("Confirm " + button.dataset.drawerAction.replaceAll("_", " ") + "?")) return;
-  try { await callAdmin("", { method: "POST", body: JSON.stringify({ userId: button.dataset.user, action: button.dataset.drawerAction, reason: reason.trim() }) }); await loadDashboard(); await openUserDrawer(button.dataset.user); }
+  const payload = { userId: button.dataset.user, action, reason: reason.trim() };
+  if (action === "revoke_session") payload.sessionId = button.dataset.sessionId;
+  if (action === "edit_profile") Object.assign(payload, { firstName: $("support-first-name")?.value, lastName: $("support-last-name")?.value, phone: $("support-phone")?.value });
+  if (action === "set_support_tags") payload.tags = $("support-tags")?.value.split(",").map((tag) => tag.trim()).filter(Boolean);
+  if (action === "add_support_note") { payload.note = window.prompt("Internal note:"); if (!payload.note?.trim()) return; }
+  if (action === "set_ai_disabled") { payload.disabled = window.confirm("Disable AI for this user? Cancel will re-enable it."); payload.until = payload.disabled ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString() : null; }
+  if (action === "grant_support_credit") { payload.amount = Number(window.prompt("Temporary credits to grant:", "25")); payload.expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(); }
+  if (action === "request_merge") { payload.targetUserId = window.prompt("Target user ID for merge request:"); if (!payload.targetUserId) return; }
+  if (action === "anonymize_user" && !window.confirm("This masks personal data and suspends the account. Continue?")) return;
+  try { await callAdmin("", { method: "POST", body: JSON.stringify(payload) }); await loadDashboard(); await openUserDrawer(button.dataset.user); }
   catch (error) { $("drawer-error").textContent = error.message || "Unable to complete account action."; }
+});
+$("drawer-content").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-export-user]"); if (!button) return;
+  callAdmin(`?userId=${encodeURIComponent(button.dataset.exportUser)}`).then((data) => { const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })); link.download = `astra-user-${button.dataset.exportUser}.json`; link.click(); URL.revokeObjectURL(link.href); }).catch((error) => { $("drawer-error").textContent = error.message || "Unable to export user data."; });
 });
 $("payments-body").addEventListener("click", async (event) => {
   const review = event.target.closest(".payment-reconcile");

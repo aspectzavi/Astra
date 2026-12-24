@@ -98,7 +98,7 @@ Deno.serve(async (request) => {
       const requestedUserId = new URL(request.url).searchParams.get("userId");
       if (requestedUserId) {
         const [{ data: profile, error: profileError }, { data: subscriptions, error: subscriptionsError }, { data: ledger, error: ledgerError }, { data: usage, error: usageError }, { data: payments, error: paymentsError }, { data: referrals, error: referralsError }, { data: appEvents, error: appEventsError }] = await Promise.all([
-          client.from("profiles").select("id,email,first_name,last_name,phone,email_verified_at,role,status,referral_code,created_at,updated_at").eq("id", requestedUserId).single(),
+          client.from("profiles").select("id,email,first_name,last_name,phone,email_verified_at,role,status,referral_code,support_tags,ai_disabled_until,anonymized_at,created_at,updated_at").eq("id", requestedUserId).single(),
           client.from("subscriptions").select("provider,provider_reference,plan,status,current_period_end,created_at,updated_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }),
           client.from("credit_ledger").select("id,amount,reason,reference_id,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
           client.from("usage_events").select("id,event_type,credits_used,metadata,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
@@ -108,9 +108,12 @@ Deno.serve(async (request) => {
         ]);
         const detailError = profileError || subscriptionsError || ledgerError || usageError || paymentsError || referralsError || appEventsError;
         if (detailError) throw detailError;
-        const [{ data: presence }, { data: calls }] = await Promise.all([
+        const [{ data: presence }, { data: calls }, { data: notes }, { data: supportRequests }, { data: sessions }] = await Promise.all([
           client.from("user_presence").select("last_seen_at,app_version,platform,updated_at").eq("user_id", requestedUserId).maybeSingle(),
           client.from("ai_call_activity").select("id,event_type,model,status,started_at,completed_at,cost_usd").eq("user_id", requestedUserId).order("started_at", { ascending: false }).limit(100),
+          client.from("support_notes").select("id,author_id,body,created_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(100),
+          client.from("support_requests").select("id,request_type,target_user_id,reason,status,requested_by,approved_by,created_at,resolved_at").eq("user_id", requestedUserId).order("created_at", { ascending: false }).limit(50),
+          client.from("user_sessions").select("id,session_key,platform,app_version,last_seen_at,created_at,revoked_at").eq("user_id", requestedUserId).order("last_seen_at", { ascending: false }).limit(20),
         ]);
         const timeline = [
           ...(appEvents ?? []).map((item) => ({ type: "Product", title: item.event_name, detail: [item.status, item.category, item.duration_ms ? `${item.duration_ms} ms` : null].filter(Boolean).join(" · "), created_at: item.created_at })),
@@ -119,8 +122,10 @@ Deno.serve(async (request) => {
           ...(usage ?? []).map((item) => ({ type: "AI usage", title: item.event_type, detail: `${item.credits_used} credits`, created_at: item.created_at })),
           ...(calls ?? []).map((item) => ({ type: "AI call", title: item.event_type, detail: `${item.status} · ${item.model || "unknown model"}`, created_at: item.started_at })),
           ...(referrals ?? []).map((item) => ({ type: "Referral", title: item.referral_code, detail: `${item.referrer_credits ?? 0}/${item.referred_credits ?? 0} credits`, created_at: item.created_at })),
+          ...(notes ?? []).map((item) => ({ type: "Support", title: "Internal note", detail: item.body, created_at: item.created_at })),
+          ...(supportRequests ?? []).map((item) => ({ type: "Support", title: `${item.request_type} request`, detail: `${item.status} · ${item.reason}`, created_at: item.created_at })),
         ].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 250);
-        return json({ profile, subscriptions: subscriptions ?? [], ledger: ledger ?? [], usage: usage ?? [], payments: payments ?? [], referrals: referrals ?? [], appEvents: appEvents ?? [], timeline, presence: presence ?? null, aiCalls: calls ?? [] });
+        return json({ profile, subscriptions: subscriptions ?? [], ledger: ledger ?? [], usage: usage ?? [], payments: payments ?? [], referrals: referrals ?? [], appEvents: appEvents ?? [], timeline, presence: presence ?? null, aiCalls: calls ?? [], notes: notes ?? [], supportRequests: supportRequests ?? [], sessions: sessions ?? [] });
       }
       const { data: settings, error: settingsError } = await client.from("system_settings").select("key,value,updated_at").order("key");
       if (settingsError) throw settingsError;
@@ -259,6 +264,88 @@ Deno.serve(async (request) => {
       const body = await request.json();
       const userId = String(body.userId ?? "");
       const action = String(body.action ?? "");
+      const targetUserId = userId;
+      const supportReason = String(body.reason ?? "").trim().slice(0, 1000);
+      const auditSupport = async (details: Record<string, unknown> = {}) => {
+        await client.from("admin_audit_log").insert({ admin_user_id: adminId, target_user_id: targetUserId || null, action, details: { ...details, reason: supportReason } });
+      };
+      if (["verify_email", "resend_verification", "force_password_reset", "terminate_sessions", "revoke_session", "edit_profile", "set_support_tags", "add_support_note", "set_ai_disabled", "grant_support_credit", "anonymize_user", "request_merge", "request_impersonation"].includes(action)) {
+        if (!can("manage_users")) return json({ error: "You do not have permission to use support controls." }, 403);
+        if (!targetUserId || !supportReason) return json({ error: "Select a user and enter a reason." }, 400);
+        const { data: target, error: targetError } = await client.from("profiles").select("id,email,first_name,last_name,phone").eq("id", targetUserId).maybeSingle();
+        if (targetError) throw targetError;
+        if (!target) return json({ error: "User not found." }, 404);
+        if (action === "verify_email") {
+          const { error } = await client.auth.admin.updateUserById(targetUserId, { email_confirm: true });
+          if (error) throw error;
+          const { error: profileError } = await client.from("profiles").update({ email_verified_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", targetUserId);
+          if (profileError) throw profileError;
+          await auditSupport({ email: target.email });
+        } else if (action === "resend_verification") {
+          const { error } = await client.auth.resend({ type: "signup", email: target.email });
+          if (error) throw error;
+          await auditSupport({ email: target.email });
+        } else if (action === "force_password_reset") {
+          const { error } = await client.auth.resetPasswordForEmail(target.email, { redirectTo: body.redirectTo ? String(body.redirectTo) : undefined });
+          if (error) throw error;
+          await auditSupport({ email: target.email });
+        } else if (action === "terminate_sessions") {
+          const { error } = await client.auth.admin.signOut(targetUserId, "global");
+          if (error) throw error;
+          await auditSupport({ scope: "global" });
+        } else if (action === "revoke_session") {
+          const sessionId = String(body.sessionId ?? "");
+          if (!sessionId) return json({ error: "Select a device session." }, 400);
+          const { error } = await client.from("user_sessions").update({ revoked_at: new Date().toISOString() }).eq("id", sessionId).eq("user_id", targetUserId);
+          if (error) throw error;
+          await auditSupport({ sessionId, revoked: true });
+        } else if (action === "edit_profile") {
+          const values = { first_name: String(body.firstName ?? "").trim().slice(0, 80) || null, last_name: String(body.lastName ?? "").trim().slice(0, 80) || null, phone: String(body.phone ?? "").trim().slice(0, 30) || null };
+          const { error } = await client.from("profiles").update({ ...values, updated_at: new Date().toISOString() }).eq("id", targetUserId);
+          if (error) throw error;
+          await auditSupport(values);
+        } else if (action === "set_support_tags") {
+          const tags = [...new Set((Array.isArray(body.tags) ? body.tags : []).map((tag: unknown) => String(tag).trim().toLowerCase()).filter(Boolean))].slice(0, 20);
+          const { error } = await client.from("profiles").update({ support_tags: tags, updated_at: new Date().toISOString() }).eq("id", targetUserId);
+          if (error) throw error;
+          await auditSupport({ tags });
+        } else if (action === "add_support_note") {
+          const note = String(body.note ?? "").trim().slice(0, 4000);
+          if (!note) return json({ error: "Enter a support note." }, 400);
+          const { error } = await client.from("support_notes").insert({ user_id: targetUserId, author_id: adminId, body: note });
+          if (error) throw error;
+          await auditSupport({ noteLength: note.length });
+        } else if (action === "set_ai_disabled") {
+          const until = body.disabled ? new Date(String(body.until)).toISOString() : null;
+          if (body.disabled && (!until || new Date(until).getTime() <= Date.now())) return json({ error: "Choose a future AI suspension time." }, 400);
+          const { error } = await client.from("profiles").update({ ai_disabled_until: until, updated_at: new Date().toISOString() }).eq("id", targetUserId);
+          if (error) throw error;
+          await auditSupport({ disabled: Boolean(body.disabled), until });
+        } else if (action === "grant_support_credit") {
+          const amount = Number(body.amount);
+          const expiresAt = new Date(String(body.expiresAt));
+          if (!Number.isInteger(amount) || amount < 1 || amount > 100000 || Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) return json({ error: "Enter a valid credit amount and future expiry." }, 400);
+          const { error } = await client.from("credit_ledger").insert({ user_id: targetUserId, amount, expires_at: expiresAt.toISOString(), reason: "admin_support_grant: " + supportReason, reference_id: adminId });
+          if (error) throw error;
+          await auditSupport({ amount, expiresAt: expiresAt.toISOString() });
+        } else if (action === "anonymize_user") {
+          if (!isOwner) return json({ error: "Only the owner can anonymize an account." }, 403);
+          if (targetUserId === adminId) return json({ error: "You cannot anonymize your own account." }, 400);
+          const maskedEmail = `deleted+${targetUserId}@invalid.astra.local`;
+          const { error } = await client.from("profiles").update({ email: maskedEmail, first_name: null, last_name: null, phone: null, status: "suspended", support_tags: [], anonymized_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", targetUserId);
+          if (error) throw error;
+          await client.auth.admin.updateUserById(targetUserId, { email: maskedEmail, ban_duration: "876000h" });
+          await auditSupport({ anonymized: true });
+        } else {
+          const type = action === "request_merge" ? "merge" : "impersonation";
+          const target = body.targetUserId ? String(body.targetUserId) : null;
+          if (type === "merge" && (!target || target === targetUserId)) return json({ error: "Choose a different target account for a merge request." }, 400);
+          const { error } = await client.from("support_requests").insert({ user_id: targetUserId, requested_by: adminId, request_type: type, target_user_id: target, reason: supportReason });
+          if (error) throw error;
+          await auditSupport({ requestType: type, targetUserId: target });
+        }
+        return json({ ok: true });
+      }
       if (action === "update_setting") {
         if (!can("manage_settings")) return json({ error: "You do not have permission to change settings." }, 403);
         const allowed = new Set(["free_trial_credits", "referral_referrer_credits", "referral_welcome_credits", "default_ai_credit_cost", "custom_credits_per_kes", "ai_cost_screen_question", "ai_cost_photo_question", "ai_cost_pdf_question", "ai_cost_quiz_answer", "ai_cost_tutor_session", "maintenance_mode", "maintenance_message"]);
