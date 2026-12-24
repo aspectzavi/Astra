@@ -83,7 +83,7 @@ Deno.serve(async (request) => {
   try {
     const { client, authClient, adminId, role, mfaRequired, permissions } = await requireAdmin(request);
     const can = (permission: string) =>
-      role === "owner" || role === "admin" || permissions.manage_team === true || permissions[permission] === true;
+      role === "owner" || role === "admin" || permissions[permission] === true;
     const isOwner = role === "owner";
 
     if (mfaRequired) {

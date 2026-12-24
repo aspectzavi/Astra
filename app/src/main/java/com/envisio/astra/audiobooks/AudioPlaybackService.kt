@@ -61,16 +61,28 @@ class AudioPlaybackService : Service() {
 
     private fun playCurrent() {
         val track = queue.getOrNull(index) ?: return
+        val source = track.source.trim()
+        if (source.isBlank()) {
+            broadcastState(error = "This track has no playable audio URL.")
+            return
+        }
         player?.release()
-        player = MediaPlayer().apply {
-            setDataSource(track.source)
-            setOnPreparedListener { media -> media.start(); broadcastState(); updateNotification() }
-            setOnCompletionListener {
-                if (index < queue.lastIndex) { index++; preferences.edit().putInt(EXTRA_INDEX, index).apply(); playCurrent() }
-                else { broadcastState(); updateNotification() }
+        player = runCatching {
+            MediaPlayer().apply {
+                setOnPreparedListener { media -> media.start(); broadcastState(); updateNotification() }
+                setOnCompletionListener {
+                    if (index < queue.lastIndex) { index++; preferences.edit().putInt(EXTRA_INDEX, index).apply(); playCurrent() }
+                    else { broadcastState(); updateNotification() }
+                }
+                setOnErrorListener { _, _, _ -> player?.release(); player = null; broadcastState(error = "This track could not be streamed."); updateNotification(); true }
+                setDataSource(source)
+                prepareAsync()
             }
-            setOnErrorListener { _, _, _ -> broadcastState(error = "This track could not be streamed."); true }
-            prepareAsync()
+        }.getOrElse {
+            player = null
+            broadcastState(error = "This track could not be streamed.")
+            updateNotification()
+            null
         }
         broadcastState()
     }

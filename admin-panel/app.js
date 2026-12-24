@@ -319,7 +319,7 @@ function showScreen(targetId) {
 function applyAdminPermissions(admin = {}) {
   const role = admin.role || "analyst";
   const permissions = admin.permissions || {};
-  const full = role === "owner" || role === "admin" || permissions.manage_team === true;
+  const full = role === "owner" || role === "admin";
   const allowed = (permission) => full || permissions[permission] === true;
   const targets = { "users-section": "manage_users", "payments-section": "manage_billing", "plans-section": "manage_packages", "settings-section": "manage_settings", "team-section": "manage_team" };
   document.querySelectorAll("[data-scroll-target]").forEach((button) => {

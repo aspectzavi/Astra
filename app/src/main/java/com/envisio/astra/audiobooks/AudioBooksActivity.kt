@@ -182,14 +182,22 @@ class AudioBooksActivity : ComponentActivity() {
         val book = item.book
         val trackIndex = book.sections.indexOfFirst { it.listen_url == item.section.listen_url }.coerceAtLeast(0)
         playerState = AudioPlayerState(book.id, book.title, sectionLabel(item.section), book.sections.map(::sectionLabel), trackIndex, isLoading = true)
-        val requests = playbackQueue.mapNotNull { queued -> queued.section.listen_url?.let { url -> AudioTrackRequest(queued.book.id, queued.book.title, sectionLabel(queued.section), url) } }
+        val requests = playbackQueue.mapNotNull { queued ->
+            queued.section.listen_url?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                ?.let { url -> AudioTrackRequest(queued.book.id, queued.book.title, sectionLabel(queued.section), url) }
+        }
+        if (requests.isEmpty()) {
+            playerState = playerState.copy(isLoading = false, error = "This audiobook has no playable audio tracks.")
+            return
+        }
         val selected = requests.indexOfFirst { it.bookId == book.id && it.title == sectionLabel(item.section) }.coerceAtLeast(0)
         val serviceIntent = Intent(this, AudioPlaybackService::class.java).apply {
             action = AudioPlaybackService.ACTION_PLAY_QUEUE
             putExtra(AudioPlaybackService.EXTRA_QUEUE, AudioPlaybackService.queueJson(requests))
             putExtra(AudioPlaybackService.EXTRA_INDEX, selected)
         }
-        ContextCompat.startForegroundService(this, serviceIntent)
+        runCatching { ContextCompat.startForegroundService(this, serviceIntent) }
+            .onFailure { playerState = playerState.copy(isLoading = false, error = "Astra could not start audio playback.") }
     }
 
     private fun playCurrentBookTrack(index: Int) {
@@ -198,7 +206,7 @@ class AudioBooksActivity : ComponentActivity() {
         stream(book, section, book.sections.map { AudioQueueItem(book, it) })
     }
 
-    private fun togglePlay() { startService(Intent(this, AudioPlaybackService::class.java).setAction(AudioPlaybackService.ACTION_TOGGLE)) }
+    private fun togglePlay() { runCatching { startService(Intent(this, AudioPlaybackService::class.java).setAction(AudioPlaybackService.ACTION_TOGGLE)) }.onFailure { playerState = playerState.copy(isLoading = false, error = "Playback is unavailable right now.") } }
     private fun stopPlayback() { startService(Intent(this, AudioPlaybackService::class.java).setAction(AudioPlaybackService.ACTION_STOP)); playerState = AudioPlayerState() }
     private fun seekBy(milliseconds: Int) { seekTo(playerState.position + milliseconds) }
     private fun seekTo(milliseconds: Int) { val duration = playerState.duration; if (duration <= 0) return; val position = milliseconds.coerceIn(0, duration); startService(Intent(this, AudioPlaybackService::class.java).setAction(AudioPlaybackService.ACTION_SEEK).putExtra(AudioPlaybackService.EXTRA_POSITION, position)) }
