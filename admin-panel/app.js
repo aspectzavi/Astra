@@ -1,4 +1,5 @@
 // Set these public values before hosting the panel. Never put a service-role key here.
+const ADMIN_PANEL_BUILD = "control-plane-3";
 const SUPABASE_URL = "https://xsjdoveqifhnwgzjbumo.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_gNdz8zwpxmkoDG1cT5kEcw_X7xt3Cc6";
 const ADMIN_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/admin-dashboard`;
@@ -217,7 +218,7 @@ async function loadDashboard() {
       ? "Your account signed in, but it is not linked to an active Astra admin profile. Ask the owner to run the admin SQL check."
       : error.status === 401
         ? "Your admin session was rejected. Sign out, refresh, and sign in again."
-        : error.message || "The admin dashboard could not load.";
+        : error.message || `The admin dashboard could not load (${ADMIN_PANEL_BUILD}).`;
     return false;
   }
 }
