@@ -587,7 +587,7 @@ Deno.serve(async (request) => {
     const errorRecord = error && typeof error === "object" ? error as { code?: string; message?: string; details?: string; hint?: string } : undefined;
     const code = error instanceof Error ? (error as Error & { code?: string }).code : errorRecord?.code;
     console.error("admin-dashboard failure detail", { stage: failureStage, code, message: errorRecord?.message, details: errorRecord?.details, hint: errorRecord?.hint });
-    const safeCode = code ? `db_${code}` : (status === 500 ? `admin_${failureStage}` : undefined);
+    const safeCode = code ? `db_${code}_${failureStage}` : (status === 500 ? `admin_${failureStage}` : undefined);
     return json({ error: status === 500 ? "Admin request failed" : message, code: safeCode }, status);
   }
 });
