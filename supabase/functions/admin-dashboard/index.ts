@@ -150,14 +150,24 @@ Deno.serve(async (request) => {
       if (usersError) throw usersError;
 
       const userIds = (profiles ?? []).map((profile) => profile.id);
-      const [{ data: subscriptions }, { data: balances }] = await Promise.all([
+      const [{ data: subscriptions }, { data: creditLedger, error: creditLedgerError }] = await Promise.all([
         client.from("subscriptions").select("user_id,plan,status,current_period_end").in("user_id", userIds),
-        client.from("user_credit_balances").select("user_id,credits").in("user_id", userIds),
+        // Read the ledger directly. This avoids making the whole dashboard
+        // depend on a security-invoker view whose RLS/permissions can differ
+        // between projects and cause a misleading 500 during admin login.
+        client.from("credit_ledger").select("user_id,amount,expires_at").in("user_id", userIds),
       ]);
+      if (creditLedgerError) throw creditLedgerError;
+      const now = Date.now();
+      const creditsByUser = new Map<string, number>();
+      for (const row of creditLedger ?? []) {
+        if (row.expires_at && new Date(row.expires_at).getTime() <= now) continue;
+        creditsByUser.set(row.user_id, (creditsByUser.get(row.user_id) ?? 0) + Number(row.amount ?? 0));
+      }
       const users = (profiles ?? []).map((profile) => ({
         ...profile,
         subscription: (subscriptions ?? []).find((item) => item.user_id === profile.id) ?? null,
-        credits: (balances ?? []).find((item) => item.user_id === profile.id)?.credits ?? 0,
+        credits: Math.max(creditsByUser.get(profile.id) ?? 0, 0),
       }));
       const emailById = new Map((profiles ?? []).map((profile) => [profile.id, profile.email]));
 
@@ -554,6 +564,7 @@ Deno.serve(async (request) => {
     console.error("admin-dashboard request failed", { message, method: request.method, path: new URL(request.url).pathname });
     const status = message === "Unauthorized" ? 401 : message === "Forbidden" ? 403 : 500;
     const code = error instanceof Error ? (error as Error & { code?: string }).code : undefined;
-    return json({ error: status === 500 ? "Admin request failed" : message, code }, status);
+    const safeCode = code || (status === 500 ? "admin_runtime_error" : undefined);
+    return json({ error: status === 500 ? "Admin request failed" : message, code: safeCode }, status);
   }
 });

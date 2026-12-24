@@ -5,8 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Intent
 import android.media.MediaPlayer
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.envisio.astra.R
 import org.json.JSONArray
@@ -69,16 +72,31 @@ class AudioPlaybackService : Service() {
         player?.release()
         player = runCatching {
             MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                )
+                setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
                 setOnPreparedListener { media -> media.start(); broadcastState(); updateNotification() }
                 setOnCompletionListener {
                     if (index < queue.lastIndex) { index++; preferences.edit().putInt(EXTRA_INDEX, index).apply(); playCurrent() }
                     else { broadcastState(); updateNotification() }
                 }
-                setOnErrorListener { _, _, _ -> player?.release(); player = null; broadcastState(error = "This track could not be streamed."); updateNotification(); true }
-                setDataSource(source)
+                setOnErrorListener { _, what, extra ->
+                    Log.e(TAG, "Audio stream failed: source=$source what=$what extra=$extra")
+                    player?.release()
+                    player = null
+                    broadcastState(error = "This track could not be streamed ($what/$extra).")
+                    updateNotification()
+                    true
+                }
+                setDataSource(this@AudioPlaybackService, Uri.parse(source))
                 prepareAsync()
             }
         }.getOrElse {
+            Log.e(TAG, "Audio player setup failed: source=$source", it)
             player = null
             broadcastState(error = "This track could not be streamed.")
             updateNotification()
@@ -155,6 +173,7 @@ class AudioPlaybackService : Service() {
     override fun onDestroy() { player?.release(); player = null; super.onDestroy() }
 
     companion object {
+        private const val TAG = "AudioPlaybackService"
         const val ACTION_PLAY_QUEUE = "com.envisio.astra.audio.PLAY_QUEUE"
         const val ACTION_TOGGLE = "com.envisio.astra.audio.TOGGLE"
         const val ACTION_SEEK = "com.envisio.astra.audio.SEEK"

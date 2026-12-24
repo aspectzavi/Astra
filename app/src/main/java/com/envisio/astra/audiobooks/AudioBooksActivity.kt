@@ -184,7 +184,13 @@ class AudioBooksActivity : ComponentActivity() {
         playerState = AudioPlayerState(book.id, book.title, sectionLabel(item.section), book.sections.map(::sectionLabel), trackIndex, isLoading = true)
         val requests = playbackQueue.mapNotNull { queued ->
             queued.section.listen_url?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                ?.let { url -> AudioTrackRequest(queued.book.id, queued.book.title, sectionLabel(queued.section), url) }
+                ?.let { url ->
+                    // LibriVox/Archive occasionally return legacy HTTP links.
+                    // Prefer HTTPS so Android does not reject the stream as
+                    // cleartext on modern target SDKs.
+                    val playableUrl = url.replaceFirst("http://", "https://")
+                    AudioTrackRequest(queued.book.id, queued.book.title, sectionLabel(queued.section), playableUrl)
+                }
         }
         if (requests.isEmpty()) {
             playerState = playerState.copy(isLoading = false, error = "This audiobook has no playable audio tracks.")
@@ -197,11 +203,9 @@ class AudioBooksActivity : ComponentActivity() {
             putExtra(AudioPlaybackService.EXTRA_INDEX, selected)
         }
         runCatching {
-            // The user is actively viewing this Activity, so startService is
-            // allowed and avoids OEM restrictions on starting a new FGS from
-            // a Compose click. The service promotes itself immediately.
-            startService(serviceIntent)
-        }.recoverCatching {
+            // Always use the foreground-service entry point. Android/OEM
+            // background-start rules can reject startService even from a
+            // Compose click, leaving the UI stuck on "loading".
             ContextCompat.startForegroundService(this, serviceIntent)
         }
             .onFailure { playerState = playerState.copy(isLoading = false, error = "Astra could not start audio playback.") }

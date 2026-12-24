@@ -238,7 +238,8 @@ $("login-form").addEventListener("submit", async (event) => {
       clearSession();
       showDashboard(false);
       if (lastAdminError?.status === 500) {
-        throw new Error("Your password was accepted, but the admin service is unavailable. The admin-dashboard function needs to be deployed and configured in Supabase.");
+        const code = lastAdminError?.code ? ` (${lastAdminError.code})` : "";
+        throw new Error(`Your password was accepted, but the dashboard data request failed${code}. Refresh and check the Supabase function logs.`);
       }
       if (lastAdminError?.status === 401) {
         throw new Error("Your password was accepted, but the admin session was rejected. Refresh and try again.");
