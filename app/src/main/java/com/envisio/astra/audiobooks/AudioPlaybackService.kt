@@ -92,7 +92,14 @@ class AudioPlaybackService : Service() {
                     updateNotification()
                     true
                 }
-                setDataSource(this@AudioPlaybackService, Uri.parse(source))
+                setDataSource(
+                    this@AudioPlaybackService,
+                    Uri.parse(source),
+                    mapOf(
+                        "User-Agent" to "Astra/1.0 (Android)",
+                        "Accept" to "audio/mpeg,audio/*,*/*;q=0.8",
+                    ),
+                )
                 prepareAsync()
             }
         }.getOrElse {

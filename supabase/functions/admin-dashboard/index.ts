@@ -88,6 +88,7 @@ async function requireAdmin(request: Request) {
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
+  let failureStage = "bootstrap";
   try {
     const { client, authClient, adminId, role, mfaRequired, permissions } = await requireAdmin(request);
     const can = (permission: string) =>
@@ -135,12 +136,16 @@ Deno.serve(async (request) => {
         ].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 250);
         return json({ profile, subscriptions: subscriptions ?? [], ledger: ledger ?? [], usage: usage ?? [], payments: payments ?? [], referrals: referrals ?? [], appEvents: appEvents ?? [], timeline, presence: presence ?? null, aiCalls: calls ?? [], notes: notes ?? [], supportRequests: supportRequests ?? [], sessions: sessions ?? [] });
       }
+      failureStage = "system_settings";
       const { data: settings, error: settingsError } = await client.from("system_settings").select("key,value,updated_at").order("key");
       if (settingsError) throw settingsError;
+      failureStage = "admin_team";
       const { data: team, error: teamError } = await client.from("profiles").select("id,email,first_name,last_name,role,status,permissions,mfa_required,email_verified_at,created_at,updated_at").in("role", ["admin", "owner", "billing", "support", "analyst"]).order("role", { ascending: true }).order("created_at", { ascending: true });
       if (teamError) throw teamError;
+      failureStage = "plan_history";
       const { data: planHistory, error: planHistoryError } = await client.from("plan_change_history").select("id,plan_code,changed_by,previous_values,new_values,created_at").order("created_at", { ascending: false }).limit(50);
       if (planHistoryError) throw planHistoryError;
+      failureStage = "dashboard_summary";
       const [{ count: totalUsers }, { count: verifiedUsers }, { count: activeSubscriptions }, { count: events }, { data: transactions }, { data: plans }, { data: auditLogs }] = await Promise.all([
         client.from("profiles").select("id", { count: "exact", head: true }),
         client.from("profiles").select("id", { count: "exact", head: true }).not("email_verified_at", "is", null),
@@ -151,6 +156,7 @@ Deno.serve(async (request) => {
         client.from("admin_audit_log").select("id,admin_user_id,target_user_id,action,details,created_at").order("created_at", { ascending: false }).limit(100),
       ]);
 
+      failureStage = "user_profiles";
       const { data: profiles, error: usersError } = await client
         .from("profiles")
         .select("id,email,first_name,last_name,phone,email_verified_at,role,status,created_at")
@@ -159,18 +165,20 @@ Deno.serve(async (request) => {
       if (usersError) throw usersError;
 
       const userIds = (profiles ?? []).map((profile) => profile.id);
+      failureStage = "credit_ledger";
       const [{ data: subscriptions }, { data: creditLedger, error: creditLedgerError }] = await Promise.all([
         client.from("subscriptions").select("user_id,plan,status,current_period_end").in("user_id", userIds),
         // Read the ledger directly. This avoids making the whole dashboard
         // depend on a security-invoker view whose RLS/permissions can differ
         // between projects and cause a misleading 500 during admin login.
-        client.from("credit_ledger").select("user_id,amount,expires_at").in("user_id", userIds),
+        // Keep the initial dashboard compatible with projects that have not
+        // yet applied the optional expiring-credit migration.
+        client.from("credit_ledger").select("user_id,amount").in("user_id", userIds),
       ]);
       if (creditLedgerError) throw creditLedgerError;
       const now = Date.now();
       const creditsByUser = new Map<string, number>();
       for (const row of creditLedger ?? []) {
-        if (row.expires_at && new Date(row.expires_at).getTime() <= now) continue;
         creditsByUser.set(row.user_id, (creditsByUser.get(row.user_id) ?? 0) + Number(row.amount ?? 0));
       }
       const users = (profiles ?? []).map((profile) => ({
@@ -180,6 +188,7 @@ Deno.serve(async (request) => {
       }));
       const emailById = new Map((profiles ?? []).map((profile) => [profile.id, profile.email]));
 
+      failureStage = "recent_usage";
       const { data: recentUsage, error: usageError } = await client
         .from("usage_events")
         .select("id,user_id,event_type,credits_used,created_at")
@@ -187,6 +196,7 @@ Deno.serve(async (request) => {
         .limit(20);
       if (usageError) throw usageError;
 
+      failureStage = "app_events";
       const { data: recentAppEvents, error: appEventsError } = await client
         .from("app_events")
         .select("id,user_id,event_name,category,status,app_version,platform,duration_ms,error_code,metadata,created_at")
@@ -194,6 +204,7 @@ Deno.serve(async (request) => {
         .limit(100);
       if (appEventsError) throw appEventsError;
 
+      failureStage = "live_monitoring";
       const [{ data: presence, error: presenceError }, { data: activeCalls, error: activeCallsError }, { data: usageForRanking, error: rankingError }] = await Promise.all([
         client.from("user_presence").select("user_id,last_seen_at,app_version,platform").gte("last_seen_at", new Date(Date.now() - 2 * 60 * 1000).toISOString()).order("last_seen_at", { ascending: false }),
         client.from("ai_call_activity").select("id,user_id,event_type,model,started_at").eq("status", "active").gte("started_at", new Date(Date.now() - 10 * 60 * 1000).toISOString()).order("started_at", { ascending: false }),
@@ -201,6 +212,7 @@ Deno.serve(async (request) => {
       ]);
       if (presenceError || activeCallsError || rankingError) throw presenceError || activeCallsError || rankingError;
 
+      failureStage = "ai_usage";
       const { data: aiUsage, error: aiUsageError } = await client
         .from("ai_call_activity")
         .select("user_id,event_type,model,status,cost_usd,started_at,completed_at")
@@ -572,8 +584,10 @@ Deno.serve(async (request) => {
     const message = error instanceof Error ? error.message : "Request failed";
     console.error("admin-dashboard request failed", { message, method: request.method, path: new URL(request.url).pathname });
     const status = message === "Unauthorized" ? 401 : message === "Forbidden" ? 403 : 500;
-    const code = error instanceof Error ? (error as Error & { code?: string }).code : undefined;
-    const safeCode = code || (status === 500 ? "admin_runtime_error" : undefined);
+    const errorRecord = error && typeof error === "object" ? error as { code?: string; message?: string; details?: string; hint?: string } : undefined;
+    const code = error instanceof Error ? (error as Error & { code?: string }).code : errorRecord?.code;
+    console.error("admin-dashboard failure detail", { stage: failureStage, code, message: errorRecord?.message, details: errorRecord?.details, hint: errorRecord?.hint });
+    const safeCode = code ? `db_${code}` : (status === 500 ? `admin_${failureStage}` : undefined);
     return json({ error: status === 500 ? "Admin request failed" : message, code: safeCode }, status);
   }
 });
