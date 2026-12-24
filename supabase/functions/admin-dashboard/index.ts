@@ -18,7 +18,7 @@ async function requireAdmin(request: Request) {
 
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
   if (!url || !serviceKey || !anonKey) throw new Error("Admin service is not configured.");
 
   // Keep dashboard reads on the service-role client, but authenticate and read
@@ -552,6 +552,7 @@ Deno.serve(async (request) => {
     return json({ error: "Method not allowed" }, 405);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Request failed";
+    console.error("admin-dashboard request failed", { message, method: request.method, path: new URL(request.url).pathname });
     const status = message === "Unauthorized" ? 401 : message === "Forbidden" ? 403 : 500;
     const code = error instanceof Error ? (error as Error & { code?: string }).code : undefined;
     return json({ error: status === 500 ? "Admin request failed" : message, code }, status);
