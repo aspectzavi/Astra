@@ -18,15 +18,24 @@ async function requireAdmin(request: Request) {
 
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY");
-  if (!url || !serviceKey) throw new Error("Admin service is not configured.");
+  const publicKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  const dataKey = serviceKey ?? publicKey;
+  if (!url || !dataKey) {
+    const error = new Error("Admin service is not configured.");
+    (error as Error & { code?: string }).code = "admin_missing_supabase_key";
+    throw error;
+  }
 
   // Authenticate the bearer token server-side. The service client is kept
   // inside the Edge Function and avoids relying on a separately configured
   // anon/publishable secret or a profile RLS policy for admin bootstrap.
-  const client = createClient(url, serviceKey, {
+  const client = createClient(url, dataKey, {
+    // When the service key is unavailable, use the signed-in admin token so
+    // the normal Supabase RLS policies can authorize the dashboard reads.
+    global: serviceKey ? undefined : { headers: { Authorization: `Bearer ${token}` } },
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const authClient = createClient(url, serviceKey, {
+  const authClient = createClient(url, dataKey, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { autoRefreshToken: false, persistSession: false },
   });
