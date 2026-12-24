@@ -29,6 +29,7 @@ class AudioPlaybackService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.i(TAG, "onStartCommand action=${intent?.action} startId=$startId")
         if (intent?.action == ACTION_STATE_REQUEST) {
             broadcastState()
             return START_NOT_STICKY
@@ -79,7 +80,12 @@ class AudioPlaybackService : Service() {
                         .build(),
                 )
                 setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
-                setOnPreparedListener { media -> media.start(); broadcastState(); updateNotification() }
+                setOnPreparedListener { media ->
+                    Log.i(TAG, "prepared source=$source duration=${media.duration}")
+                    media.start()
+                    broadcastState()
+                    updateNotification()
+                }
                 setOnCompletionListener {
                     if (index < queue.lastIndex) { index++; preferences.edit().putInt(EXTRA_INDEX, index).apply(); playCurrent() }
                     else { broadcastState(); updateNotification() }
@@ -91,6 +97,10 @@ class AudioPlaybackService : Service() {
                     broadcastState(error = "This track could not be streamed ($what/$extra).")
                     updateNotification()
                     true
+                }
+                setOnInfoListener { _, what, extra ->
+                    Log.i(TAG, "Audio stream info: source=$source what=$what extra=$extra")
+                    false
                 }
                 setDataSource(
                     this@AudioPlaybackService,

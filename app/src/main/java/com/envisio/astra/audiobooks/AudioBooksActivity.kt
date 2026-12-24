@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -192,6 +193,7 @@ class AudioBooksActivity : ComponentActivity() {
                     AudioTrackRequest(queued.book.id, queued.book.title, sectionLabel(queued.section), playableUrl)
                 }
         }
+        Log.i("AudioBooksActivity", "starting audio book=${book.id} track=${sectionLabel(item.section)} requests=${requests.size}")
         if (requests.isEmpty()) {
             playerState = playerState.copy(isLoading = false, error = "This audiobook has no playable audio tracks.")
             return
@@ -208,7 +210,10 @@ class AudioBooksActivity : ComponentActivity() {
             // Compose click, leaving the UI stuck on "loading".
             ContextCompat.startForegroundService(this, serviceIntent)
         }
-            .onFailure { playerState = playerState.copy(isLoading = false, error = "Astra could not start audio playback.") }
+            .onFailure {
+                Log.e("AudioBooksActivity", "Could not start audiobook service", it)
+                playerState = playerState.copy(isLoading = false, error = "Astra could not start audio playback.")
+            }
     }
 
     private fun playCurrentBookTrack(index: Int) {
